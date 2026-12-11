@@ -9,7 +9,6 @@ import {
   CANVAS_1P_H,
   CANVAS_2P_W,
   CANVAS_2P_H,
-  MAX_SWAPS,
 } from '../config.js';
 import { PIECE_TYPES } from '../data/tetrominos.js';
 import { LANGUAGES, LANGUAGE_ORDER } from '../data/languages.js';
@@ -115,7 +114,7 @@ export class Renderer {
     ctx.fillRect(x + w - 1, y + h - 2, 1, 2);
   }
 
-  _drawPlayfield(board, bx, by, paused = false) {
+  _drawPlayfield(board, bx, by, paused = false, endLines = null) {
     const ctx = this.ctx;
     const shakeX = !paused && board.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
     const shakeY = !paused && board.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
@@ -163,12 +162,17 @@ export class Renderer {
     ctx.rect(ox, oy, BOARD_W, BOARD_H);
     ctx.clip();
 
-    // 0. Middle 1-block-tall DANGER >>> caution line (dimmed when safe, scrolling + yellow<->white boomerang on alert)
-    this._drawDangerLine(board, ox, oy);
+    // 0. Descending 1-block-tall DANGER /// caution line (hidden after Game Over wipe so text sits cleanly in center)
+    if (!(board.state === 'gameover' && board.gameOverCleared)) {
+      this._drawDangerLine(board, ox, oy);
+    }
 
-    const flashPhase = board.state === 'clearing' && Math.floor(this.time * 18) % 2 === 0;
-    const clearSet = board.pendingClear ? board.pendingClear.clearSet : null;
-    const blastSet = board.pendingClear ? board.pendingClear.blastSet : null;
+    const isGameOverFlash = board.state === 'gameover' && !board.gameOverCleared && board.gameOverClearSet;
+    const flashPhase = (board.state === 'clearing' || isGameOverFlash) && Math.floor(this.time * 18) % 2 === 0;
+    const clearSet = isGameOverFlash
+      ? board.gameOverClearSet
+      : (board.pendingClear ? board.pendingClear.clearSet : null);
+    const blastSet = isGameOverFlash ? null : (board.pendingClear ? board.pendingClear.blastSet : null);
 
     // 1. Placed grid blocks (strict 11x11 grid)
     for (let r = 0; r < ROWS; r++) {
@@ -193,65 +197,9 @@ export class Renderer {
       }
     }
 
-    // 2.5. Vertical top-2 swap brackets in the active piece's column (hidden when swaps === 0)
-    if (board.state === 'playing' && board.activePiece && board.swaps > 0) {
-      const col = board.activePiece.x;
-      const canSwapHere = board.canSwapColumn(col);
-      const isInvalidFlash = board.invalidSwapTimer > 0 && board.invalidSwapCol === col;
-
-      let topR = ROWS;
-      for (let r = 0; r < ROWS; r++) {
-        if (board.grid[r][col] !== null) {
-          topR = r;
-          break;
-        }
-      }
-      // Height >= 2: top 2 tiles; height 1: 1 in air + 1 on tile; height 0: both at bottom (ROWS-2, ROWS-1)
-      const bracketTopR = Math.min(ROWS - 2, topR);
-
-      const bx = ox + col * TILE;
-      const by = oy + bracketTopR * TILE;
-      const bw = TILE;
-      const bh = TILE * 2;
-      // Smooth continuous grayscale bounce between medium grey (#7c7c7c) and white (#ffffff)
-      const wave = 0.5 + 0.5 * Math.sin(this.time * 4.2);
-      const shade = Math.round(124 + wave * (255 - 124));
-      const validColor = `rgb(${shade}, ${shade}, ${shade})`;
-      const colColor = !canSwapHere
-        ? (isInvalidFlash ? '#ff8a96' : '#e03e52')
-        : validColor;
-
-      // Symmetrical 3x3 corner brackets + sideways T shapes (each of the 3 legs is 2px from center)
-      ctx.fillStyle = colColor;
-      // Top-left corner (2px legs)
-      ctx.fillRect(bx, by, 3, 1);
-      ctx.fillRect(bx, by, 1, 3);
-      // Top-right corner (2px legs)
-      ctx.fillRect(bx + bw - 3, by, 3, 1);
-      ctx.fillRect(bx + bw - 1, by, 1, 3);
-      // Bottom-left corner (2px legs)
-      ctx.fillRect(bx, by + bh - 1, 3, 1);
-      ctx.fillRect(bx, by + bh - 3, 1, 3);
-      // Bottom-right corner (2px legs)
-      ctx.fillRect(bx + bw - 3, by + bh - 1, 3, 1);
-      ctx.fillRect(bx + bw - 1, by + bh - 3, 1, 3);
-      // Middle-left sideways T (5px tall x 3px wide -> all 3 legs 2px long)
-      ctx.fillRect(bx, by + TILE - 3, 1, 5);
-      ctx.fillRect(bx, by + TILE - 1, 3, 1);
-      // Middle-right sideways T (5px tall x 3px wide -> all 3 legs 2px long)
-      ctx.fillRect(bx + bw - 1, by + TILE - 3, 1, 5);
-      ctx.fillRect(bx + bw - 3, by + TILE - 1, 3, 1);
-    }
-
-    // 3. Active falling letter block (smooth vertical movement)
+    // 3. Active falling 2-block vertical piece (with 3D Z-axis flip animation into camera)
     if (board.activePiece) {
-      const p = board.activePiece;
-      const py = Math.round(p.y);
-      for (const cell of p.cells) {
-        const colorId = cell.wildcard ? 'WILDCARD' : cell.cursed ? 'CURSED' : p.type;
-        const sprite = this.sprites.getBlockSprite(colorId, cell.letter);
-        ctx.drawImage(sprite, ox + (p.x + cell.dx) * TILE, oy + py + cell.dy * TILE);
-      }
+      this._drawActivePiece(board.activePiece, ox, oy);
     }
 
     // 4. Pixel sparks
@@ -265,12 +213,94 @@ export class Renderer {
 
     ctx.restore();
 
-    // 5. Dim board on game over
-    if (board.state === 'gameover') {
-      ctx.fillStyle = 'rgba(6, 8, 16, 0.62)';
-      ctx.fillRect(ox, oy, BOARD_W, BOARD_H);
-      drawText(ctx, 'GAME', ox + BOARD_W / 2, oy + 88, '#ff5c6c', 'center', '#000000');
-      drawText(ctx, 'OVER', ox + BOARD_W / 2, oy + 98, '#ff5c6c', 'center', '#000000');
+    // 5. In-playfield Game Over / Victory text (shown cleanly in the middle after all dropped letters are destroyed)
+    if (board.state === 'gameover' && board.gameOverCleared) {
+      const cx = ox + BOARD_W / 2;
+      if (endLines) {
+        drawText(ctx, endLines[0].text, cx, oy + 100, endLines[0].color, 'center', '#000000');
+        drawText(ctx, endLines[1].text, cx, oy + 112, endLines[1].color, 'center', '#000000');
+      } else {
+        drawText(ctx, 'GAME OVER', cx, oy + 78, '#ff5c6c', 'center', '#000000');
+        drawText(ctx, 'ENTER', cx, oy + 102, '#a8ff78', 'center', '#000000');
+        drawText(ctx, 'TO RETRY', cx, oy + 112, '#ffffff', 'center', '#000000');
+        drawText(ctx, 'ESC', cx, oy + 130, '#5ce1f6', 'center', '#000000');
+        drawText(ctx, 'FOR MENU', cx, oy + 140, '#ffffff', 'center', '#000000');
+      }
+    }
+  }
+
+  /**
+   * Draws the active 2-block vertical piece. When flipping (p.flipAnim > 0),
+   * rotates the two letters around the horizontal center axis in Z (front block
+   * swings toward the camera and scales up/brightens; back block swings away
+   * behind it and scales down/darkens).
+   */
+  _drawActivePiece(p, ox, oy) {
+    const ctx = this.ctx;
+    const cellSprite = (cell) => {
+      const colorId = cell.cursed ? 'CURSED' : (cell.colorId || p.type);
+      return this.sprites.getBlockSprite(colorId, cell.letter);
+    };
+
+    const drawMorphGlow = (cell, dx, dy, size) => {
+      if (!cell.wildcard || !p.wildcardMorph || p.wildcardMorph <= 0) return;
+      const m = p.wildcardMorph;
+      // Bright white-gold transformation flash fading out cleanly
+      ctx.fillStyle = `rgba(255, 248, 190, ${(m * 0.65).toFixed(2)})`;
+      ctx.fillRect(dx, dy, size, size);
+      // Expanding golden prize rim around the transformed * cell
+      ctx.strokeStyle = `rgba(255, 224, 64, ${m.toFixed(2)})`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(dx - 0.5, dy - 0.5, size + 1, size + 1);
+    };
+
+    if (!p.flipAnim || p.flipAnim <= 0 || p.cells.length < 2) {
+      const py = Math.round(p.y);
+      for (const cell of p.cells) {
+        const dx = ox + (p.x + cell.dx) * TILE;
+        const dy = oy + py + cell.dy * TILE;
+        ctx.drawImage(cellSprite(cell), dx, dy);
+        drawMorphGlow(cell, dx, dy, TILE);
+      }
+      return;
+    }
+
+    const t = 1 - p.flipAnim;
+    const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const theta = ease * Math.PI;
+    const cx = ox + p.x * TILE + TILE / 2;
+    const cy = oy + p.y + TILE;
+    const r = TILE / 2;
+
+    // cells[0] (new top) orbits behind away from camera; cells[1] (new bottom) orbits forward into camera
+    const items = [
+      { cell: p.cells[0], yOff: r * Math.cos(theta), z: -Math.sin(theta) },
+      { cell: p.cells[1], yOff: -r * Math.cos(theta), z: Math.sin(theta) },
+    ];
+
+    ctx.imageSmoothingEnabled = false;
+    for (const item of items) {
+      const scale = 1 + item.z * 0.3;
+      const size = Math.max(6, Math.round(TILE * scale));
+      const dx = Math.round(cx - size / 2);
+      const dy = Math.round(cy + item.yOff - size / 2);
+
+      // Soft cast shadow behind the front block as it swings out toward the camera
+      if (item.z > 0.05) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${(item.z * 0.42).toFixed(2)})`;
+        ctx.fillRect(dx + 1, dy + 2, size, size);
+      }
+
+      ctx.drawImage(cellSprite(item.cell), dx, dy, size, size);
+      drawMorphGlow(item.cell, dx, dy, size);
+
+      if (item.z < -0.02) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${(-item.z * 0.42).toFixed(2)})`;
+        ctx.fillRect(dx, dy, size, size);
+      } else if (item.z > 0.02) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${(item.z * 0.22).toFixed(2)})`;
+        ctx.fillRect(dx, dy, size, size);
+      }
     }
   }
 
@@ -363,16 +393,18 @@ export class Renderer {
     const queue = board.nextQueue || [];
     const count = queue.length;
     const accent = label === 'P2' ? '#a8ff78' : '#5ce1f6';
+    const pieceH = TILE * 2;
+    const stripH = pieceH + 8; // 30px tall to fit 2-block vertical pieces cleanly
 
     // Draw tray frame
-    this._drawPanel(x, y, w, 19, '#32416b', '#080c17');
+    this._drawPanel(x, y, w, stripH, '#32416b', '#080c17');
 
-    // Place label on the far side so the next tile sits directly beside the player's playfield
+    // Place label on the far side so the next piece sits directly beside the player's playfield
     if (label) {
       if (align === 'left') {
-        drawText(ctx, label, x + w - 5, y + 6, accent, 'right', '#000000');
+        drawText(ctx, label, x + w - 5, y + Math.floor((stripH - 8) / 2), accent, 'right', '#000000');
       } else {
-        drawText(ctx, label, x + 5, y + 6, accent, 'left', '#000000');
+        drawText(ctx, label, x + 5, y + Math.floor((stripH - 8) / 2), accent, 'left', '#000000');
       }
     }
 
@@ -388,80 +420,34 @@ export class Renderer {
         : nextX - slotIdx * (TILE + gap)
     );
 
-    // Draw fixed highlight launch-bay frame around slot 0 (next letter to fall)
+    // Draw fixed highlight launch-bay frame around slot 0 (next 2-block piece to fall)
     ctx.fillStyle = accent;
-    ctx.fillRect(nextX - 2, tileY - 2, TILE + 4, TILE + 4);
+    ctx.fillRect(nextX - 2, tileY - 2, TILE + 4, pieceH + 4);
     ctx.fillStyle = '#080c17';
-    ctx.fillRect(nextX - 1, tileY - 1, TILE + 2, TILE + 2);
+    ctx.fillRect(nextX - 1, tileY - 1, TILE + 2, pieceH + 2);
 
-    // Clip sliding tiles inside the tray's tile track so newly entering tiles glide cleanly from the edge
+    // Clip sliding pieces inside the tray track so newly entering pieces glide cleanly from the edge
     const clipLeft = label && align === 'right' ? x + 24 : x + 2;
     const clipRight = label && align === 'left' ? x + w - 24 : x + w - 2;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(clipLeft, y + 1, clipRight - clipLeft, 17);
+    ctx.rect(clipLeft, y + 1, clipRight - clipLeft, stripH - 2);
     ctx.clip();
 
     for (let i = 0; i < count; i++) {
       const piece = queue[i];
-      const cell = piece.cells[0];
-      const colorId = cell.wildcard ? 'WILDCARD' : cell.cursed ? 'CURSED' : piece.type;
-      const sprite = this.sprites.getBlockSprite(colorId, cell.letter);
-
-      // Interpolate smoothly pixel-by-pixel from previous slot (i + 1) to target slot (i)
       const fromX = slotX(i + 1);
       const toX = slotX(i);
       const tx = Math.round(toX + (fromX - toX) * slide);
 
-      ctx.drawImage(sprite, tx, tileY);
+      for (const cell of piece.cells) {
+        const colorId = cell.cursed ? 'CURSED' : (cell.colorId || piece.type);
+        const sprite = this.sprites.getBlockSprite(colorId, cell.letter);
+        ctx.drawImage(sprite, tx + cell.dx * TILE, tileY + cell.dy * TILE);
+      }
     }
 
     ctx.restore();
-  }
-
-  _drawFlyingSwapStars(board, boardOx, boardOy, getPipCenter, accentColor) {
-    if (!board.swapStars || board.swapStars.length === 0) return;
-    const ctx = this.ctx;
-
-    for (const st of board.swapStars) {
-      if (st.delay > 0) continue;
-      const t = Math.min(1, st.age / st.duration);
-      // Smooth ease-in-out curve
-      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-
-      const sx = boardOx + st.startX;
-      const sy = boardOy + st.startY;
-      const target = getPipCenter(st.targetPip);
-      const tx = target.x;
-      const ty = target.y;
-
-      // Quadratic Bezier control point arced nicely above the midpoint
-      const ctrlX = (sx + tx) / 2;
-      const ctrlY = Math.min(sy, ty) - st.arcLift;
-
-      const evalPos = (u) => {
-        const inv = 1 - u;
-        return {
-          x: inv * inv * sx + 2 * inv * u * ctrlX + u * u * tx,
-          y: inv * inv * sy + 2 * inv * u * ctrlY + u * u * ty,
-        };
-      };
-
-      // Subtle trailing sparkle dots behind the flying star
-      for (let k = 2; k >= 1; k--) {
-        const tu = Math.max(0, ease - k * 0.075);
-        const tp = evalPos(tu);
-        ctx.fillStyle = k === 1 ? '#ffe066' : accentColor;
-        ctx.fillRect(Math.round(tp.x), Math.round(tp.y), k === 1 ? 2 : 1, k === 1 ? 2 : 1);
-      }
-
-      const pos = evalPos(ease);
-      const shimmer = Math.floor(this.time * 16 + st.starIndex) % 2 === 0;
-      this.sprites.drawSprite(ctx, 'star', pos.x, pos.y, shimmer ? '#ffd000' : accentColor, {
-        centered: true,
-        shadowColor: '#000000',
-      });
-    }
   }
 
   _drawGarbageMeter(board, x, y, h) {
@@ -637,8 +623,8 @@ export class Renderer {
         id: 'mode',
         current: menuState.mode,
         options: [
-          { label: '1PLAYER', value: 1 },
-          { label: '2PLAYER VS', value: 2 },
+          { label: '1 PLAYER', value: 1 },
+          { label: '2 PLAYER VS', value: 2 },
         ],
       },
       {
@@ -775,40 +761,23 @@ export class Renderer {
     drawText(ctx, 'TEXTRIX', lx + 44, 17, '#5ce1f6', 'center', '#000000');
     drawText(ctx, LANGUAGES[meta.lang].name, lx + 44, 29, '#ffe066', 'center', '#000000');
 
-    drawText(ctx, 'LEVEL', lx + 6, 46, '#8fa6db');
-    drawText(ctx, String(board.level), lx + 82, 56, '#ffffff', 'right', '#000000');
+    drawText(ctx, 'LEVEL', lx + 6, 50, '#8fa6db');
+    drawText(ctx, String(board.level), lx + 82, 62, '#ffffff', 'right', '#000000');
 
-    drawText(ctx, 'WORDS', lx + 6, 72, '#8fa6db');
-    drawText(ctx, String(board.wordsCount), lx + 82, 82, '#a8ff78', 'right', '#000000');
+    drawText(ctx, 'WORDS', lx + 6, 82, '#8fa6db');
+    drawText(ctx, String(board.wordsCount), lx + 82, 94, '#a8ff78', 'right', '#000000');
 
-    drawText(ctx, 'CHAIN', lx + 6, 96, '#8fa6db');
-    drawText(ctx, `x${Math.max(1, board.maxChain)}`, lx + 82, 105, '#ffe066', 'right', '#000000');
-
-    // Swap charges gauge (pips light up with a flash as each flying star lands)
-    const pendingStars1P = board.swapStars ? board.swapStars.length : 0;
-    const displayedSwaps1P = Math.max(0, board.swaps - pendingStars1P);
-    drawText(ctx, 'SWAPS', lx + 6, 120, '#5ce1f6');
-    drawText(ctx, String(displayedSwaps1P), lx + 82, 120, displayedSwaps1P > 0 ? '#ffffff' : '#5f7199', 'right', '#000000');
-    for (let s = 0; s < MAX_SWAPS; s++) {
-      const px = lx + 6 + s * 15;
-      const flashing = board.swapPipFlashes && board.swapPipFlashes[s] > 0;
-      const filled = s < displayedSwaps1P;
-      ctx.fillStyle = flashing ? '#ffffff' : (filled ? '#5ce1f6' : '#1b2642');
-      ctx.fillRect(px, 131, 12, 5);
-      if (filled && !flashing) {
-        ctx.fillStyle = '#b5f6ff';
-        ctx.fillRect(px, 131, 12, 1);
-      }
-    }
+    drawText(ctx, 'CHAIN', lx + 6, 114, '#8fa6db');
+    drawText(ctx, `x${Math.max(1, board.maxChain)}`, lx + 82, 126, '#ffe066', 'right', '#000000');
 
     // Slow-time bar when active
     if (board.slowTimeTimer > 0) {
-      drawText(ctx, 'SLOW', lx + 6, 141, '#5ce1f6');
+      drawText(ctx, 'SLOW', lx + 6, 143, '#5ce1f6');
       const ratio = Math.min(1, board.slowTimeTimer / 6.0);
       ctx.fillStyle = '#192642';
-      ctx.fillRect(lx + 40, 143, 42, 4);
+      ctx.fillRect(lx + 40, 145, 42, 4);
       ctx.fillStyle = '#5ce1f6';
-      ctx.fillRect(lx + 40, 143, Math.round(42 * ratio), 4);
+      ctx.fillRect(lx + 40, 145, Math.round(42 * ratio), 4);
     }
 
     // Compact controls reminder
@@ -825,43 +794,36 @@ export class Renderer {
     // Center 8x20 playfield (88x220 at x=116, y=10)
     this._drawPlayfield(board, boardX, 10, meta.paused);
 
-    // Upcoming letters strip above the right HUD frame (right -> left, leftmost = next to fall)
+    // Upcoming 2-block vertical pieces strip above the right HUD frame (y: 10..40)
     this._drawUpcomingStrip(board, rx, 10, 88);
 
-    // Right HUD panel starts below the upcoming strip (x: 218..306, y: 34..230, h: 196)
-    this._drawPanel(rx, 34, 88, 196);
-    drawText(ctx, 'SCORE', rx + 6, 40, '#8fa6db');
-    drawText(ctx, String(board.score), rx + 82, 50, '#ffe066', 'right', '#000000');
+    // Right HUD panel starts below the 30px upcoming strip (x: 218..306, y: 45..230, h: 185)
+    this._drawPanel(rx, 45, 88, 185);
+    drawText(ctx, 'SCORE', rx + 6, 51, '#8fa6db');
+    drawText(ctx, String(board.score), rx + 82, 61, '#ffe066', 'right', '#000000');
 
-    drawText(ctx, 'BEST', rx + 6, 63, '#8fa6db');
-    drawText(ctx, String(Math.max(meta.highScore, board.score)), rx + 82, 73, '#d2dcf5', 'right', '#000000');
+    drawText(ctx, 'BEST', rx + 6, 74, '#8fa6db');
+    drawText(ctx, String(Math.max(meta.highScore, board.score)), rx + 82, 84, '#d2dcf5', 'right', '#000000');
 
     ctx.fillStyle = '#253154';
-    ctx.fillRect(rx + 5, 85, 78, 1);
+    ctx.fillRect(rx + 5, 96, 78, 1);
 
-    drawText(ctx, 'WORDS LOG', rx + 44, 91, '#5ce1f6', 'center');
+    drawText(ctx, 'WORDS LOG', rx + 44, 102, '#5ce1f6', 'center');
     const maxLog = Math.min(4, board.recentWords.length);
     for (let i = 0; i < maxLog; i++) {
       const rw = board.recentWords[i];
-      const ry = 104 + i * 21;
+      const ry = 114 + i * 20;
       drawText(ctx, rw.word.slice(0, 9), rx + 6, ry, i === 0 ? '#a8ff78' : '#d2dcf5');
       drawText(ctx, `+${rw.score}`, rx + 82, ry + 9, '#ffe066', 'right');
     }
 
     ctx.fillStyle = '#253154';
-    ctx.fillRect(rx + 5, 192, 78, 1);
-    drawText(ctx, 'LONGEST', rx + 44, 199, '#8fa6db', 'center');
-    drawText(ctx, (board.longestWord || '-').slice(0, 9), rx + 44, 212, '#ffd000', 'center');
+    ctx.fillRect(rx + 5, 196, 78, 1);
+    drawText(ctx, 'LONGEST', rx + 44, 202, '#8fa6db', 'center');
+    drawText(ctx, (board.longestWord || '-').slice(0, 9), rx + 44, 214, '#ffd000', 'center');
 
-    // Flying swap stars and floating popups drawn last so nothing ever occludes them
+    // Floating popups drawn last so nothing ever occludes them
     if (!meta.paused) {
-      this._drawFlyingSwapStars(
-        board,
-        boardX,
-        10,
-        (pip) => ({ x: lx + 6 + pip * 15 + 6, y: 133 }),
-        '#5ce1f6'
-      );
       this._drawPopups(board, boardX, 10);
     }
 
@@ -869,14 +831,6 @@ export class Renderer {
       this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
     } else if (meta.paused) {
       this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'PAUSED', 'P: RESUME', null);
-    } else if (board.state === 'gameover') {
-      this._drawOverlay(
-        CANVAS_1P_W,
-        CANVAS_1P_H,
-        'GAME OVER',
-        `SCORE ${board.score}  WORDS ${board.wordsCount}`,
-        'ENTER:RETRY  ESC:MENU'
-      );
     }
   }
 
@@ -899,79 +853,60 @@ export class Renderer {
     const p2MeterX = hudX + hudW + 4;
     const p2X = p2MeterX + 8;
 
+    const p1EndLines = versus.winner === null
+      ? null
+      : versus.winner === 0
+        ? [{ text: 'VICTORY', color: '#ffe066' }, { text: '1P WINS', color: '#a8ff78' }]
+        : [{ text: 'GAME OVER', color: '#ff5c6c' }, { text: '1P LOSE', color: '#ffffff' }];
+    const p2EndLines = versus.winner === null
+      ? null
+      : versus.winner === 1
+        ? [{ text: 'VICTORY', color: '#ffe066' }, { text: '2P WINS', color: '#a8ff78' }]
+        : [{ text: 'GAME OVER', color: '#ff5c6c' }, { text: '2P LOSE', color: '#ffffff' }];
+
     // P1 playfield + garbage gauge
-    this._drawPlayfield(boards[0], p1X, 10, meta.paused);
+    this._drawPlayfield(boards[0], p1X, 10, meta.paused, p1EndLines);
     this._drawGarbageMeter(boards[0], p1MeterX, 10, BOARD_H);
 
     // P2 playfield + garbage gauge
-    this._drawPlayfield(boards[1], p2X, 10, meta.paused);
+    this._drawPlayfield(boards[1], p2X, 10, meta.paused, p2EndLines);
     this._drawGarbageMeter(boards[1], p2MeterX, 10, BOARD_H);
 
-    // Upcoming letters strips above the middle HUD frame, each aligned toward its player's playfield
+    // Upcoming 2-block vertical piece strips above the middle HUD frame, each aligned toward its player's playfield
     this._drawUpcomingStrip(boards[0], hudX, 10, hudW, 'P1', 'left');
-    this._drawUpcomingStrip(boards[1], hudX, 31, hudW, 'P2', 'right');
+    this._drawUpcomingStrip(boards[1], hudX, 42, hudW, 'P2', 'right');
 
-    // Center HUD starts below the upcoming strips (y=54..230, h=176)
-    this._drawPanel(hudX, 54, hudW, 176);
-    drawText(ctx, 'TEXTRIX', hudX + 6, 60, '#5ce1f6', 'left', '#000000');
-    drawText(ctx, LANGUAGES[meta.lang].name, hudX + hudW - 6, 60, '#ffe066', 'right', '#000000');
+    // Center HUD starts below the two 30px upcoming strips (y=76..230, h=154)
+    this._drawPanel(hudX, 76, hudW, 154);
+    drawText(ctx, 'TEXTRIX', hudX + 6, 82, '#5ce1f6', 'left', '#000000');
+    drawText(ctx, LANGUAGES[meta.lang].name, hudX + hudW - 6, 82, '#ffe066', 'right', '#000000');
 
     // Wins tally
-    this._drawPanel(hudX + 12, 71, hudW - 24, 16, '#2d3d68', '#0e1528');
-    drawText(ctx, `P1 ${versus.wins[0]} - ${versus.wins[1]} P2`, hudCX, 75, '#ffffff', 'center', '#000000');
+    this._drawPanel(hudX + 12, 93, hudW - 24, 16, '#2d3d68', '#0e1528');
+    drawText(ctx, `P1 ${versus.wins[0]} - ${versus.wins[1]} P2`, hudCX, 97, '#ffffff', 'center', '#000000');
 
-    // P1 vs P2 Scores & Words count
+    // P1 vs P2 Levels, Scores & Words count
     const p1WordsLabel = `${boards[0].wordsCount} ${boards[0].wordsCount === 1 ? 'WORD' : 'WORDS'}`;
     const p2WordsLabel = `${boards[1].wordsCount} ${boards[1].wordsCount === 1 ? 'WORD' : 'WORDS'}`;
 
-    drawText(ctx, 'P1', hudX + 6, 92, '#5ce1f6');
-    drawText(ctx, String(boards[0].score), hudX + 6, 102, '#ffffff', 'left', '#000000');
-    drawText(ctx, p1WordsLabel, hudX + 6, 112, '#96a8cf');
+    drawText(ctx, 'P1', hudX + 6, 114, '#5ce1f6');
+    drawText(ctx, `LV ${boards[0].level}`, hudX + 30, 114, '#ffe066', 'left', '#000000');
+    drawText(ctx, String(boards[0].score), hudX + 6, 124, '#ffffff', 'left', '#000000');
+    drawText(ctx, p1WordsLabel, hudX + 6, 134, '#96a8cf');
 
-    drawText(ctx, 'P2', hudX + hudW - 6, 92, '#a8ff78', 'right');
-    drawText(ctx, String(boards[1].score), hudX + hudW - 6, 102, '#ffffff', 'right', '#000000');
-    drawText(ctx, p2WordsLabel, hudX + hudW - 6, 112, '#96a8cf', 'right');
-
-    // Swaps meters for each player (P1 left cyan, P2 right green)
-    ctx.fillStyle = '#253154';
-    ctx.fillRect(hudX + 5, 122, hudW - 10, 1);
-
-    const p1DisplayedSwaps = Math.max(0, boards[0].swaps - (boards[0].swapStars ? boards[0].swapStars.length : 0));
-    const p2DisplayedSwaps = Math.max(0, boards[1].swaps - (boards[1].swapStars ? boards[1].swapStars.length : 0));
-
-    drawText(ctx, 'SWAPS', hudCX, 127, '#8fa6db', 'center', '#000000');
-    for (let s = 0; s < MAX_SWAPS; s++) {
-      // P1 meter (left -> right)
-      const p1PipX = hudX + 6 + s * 11;
-      const p1Flash = boards[0].swapPipFlashes && boards[0].swapPipFlashes[s] > 0;
-      const p1Filled = s < p1DisplayedSwaps;
-      ctx.fillStyle = p1Flash ? '#ffffff' : (p1Filled ? '#5ce1f6' : '#1b2642');
-      ctx.fillRect(p1PipX, 128, 9, 5);
-      if (p1Filled && !p1Flash) {
-        ctx.fillStyle = '#b5f6ff';
-        ctx.fillRect(p1PipX, 128, 9, 1);
-      }
-
-      // P2 meter (right -> left, mirrored toward P2's board)
-      const p2PipX = hudX + hudW - 6 - 9 - s * 11;
-      const p2Flash = boards[1].swapPipFlashes && boards[1].swapPipFlashes[s] > 0;
-      const p2Filled = s < p2DisplayedSwaps;
-      ctx.fillStyle = p2Flash ? '#ffffff' : (p2Filled ? '#a8ff78' : '#1b2642');
-      ctx.fillRect(p2PipX, 128, 9, 5);
-      if (p2Filled && !p2Flash) {
-        ctx.fillStyle = '#dcffc4';
-        ctx.fillRect(p2PipX, 128, 9, 1);
-      }
-    }
+    drawText(ctx, 'P2', hudX + hudW - 6, 114, '#a8ff78', 'right');
+    drawText(ctx, `LV ${boards[1].level}`, hudX + hudW - 30, 114, '#ffe066', 'right', '#000000');
+    drawText(ctx, String(boards[1].score), hudX + hudW - 6, 124, '#ffffff', 'right', '#000000');
+    drawText(ctx, p2WordsLabel, hudX + hudW - 6, 134, '#96a8cf', 'right');
 
     ctx.fillStyle = '#253154';
-    ctx.fillRect(hudX + 5, 137, hudW - 10, 1);
+    ctx.fillRect(hudX + 5, 145, hudW - 10, 1);
 
     // Recent words side-by-side
-    drawText(ctx, 'P1 WORDS', hudX + 6, 141, '#5ce1f6');
-    drawText(ctx, 'P2 WORDS', hudX + hudW - 6, 141, '#a8ff78', 'right');
+    drawText(ctx, 'P1 WORDS', hudX + 6, 149, '#5ce1f6');
+    drawText(ctx, 'P2 WORDS', hudX + hudW - 6, 149, '#a8ff78', 'right');
     for (let i = 0; i < 3; i++) {
-      const y = 152 + i * 11;
+      const y = 160 + i * 10;
       if (boards[0].recentWords[i]) {
         drawText(ctx, boards[0].recentWords[i].word.slice(0, 9), hudX + 6, y, i === 0 ? '#ffe066' : '#d2dcf5');
       }
@@ -980,29 +915,20 @@ export class Renderer {
       }
     }
 
-    // Controls legend footer (each player's controls aligned toward their playfield)
+    // Controls legend footer (swaps to rematch/menu prompts when round ends)
     ctx.fillStyle = '#253154';
-    ctx.fillRect(hudX + 5, 192, hudW - 10, 1);
-    drawText(ctx, 'P1: WASD', hudX + 6, 199, '#5ce1f6', 'left');
-    drawText(ctx, 'P2: ←↑↓→', hudX + hudW - 6, 199, '#a8ff78', 'right');
-    drawText(ctx, 'P:PAUSE  M:MUSIC', hudCX, 214, '#6f87c7', 'center');
+    ctx.fillRect(hudX + 5, 194, hudW - 10, 1);
+    if (versus.winner !== null) {
+      drawText(ctx, 'ENTER: REMATCH', hudCX, 200, '#a8ff78', 'center');
+      drawText(ctx, 'ESC: MAIN MENU', hudCX, 214, '#5ce1f6', 'center');
+    } else {
+      drawText(ctx, 'P1: WASD', hudX + 6, 200, '#5ce1f6', 'left');
+      drawText(ctx, 'P2: ←↑↓→', hudX + hudW - 6, 200, '#a8ff78', 'right');
+      drawText(ctx, 'P:PAUSE  M:MUSIC', hudCX, 214, '#6f87c7', 'center');
+    }
 
-    // Flying swap stars and floating popups drawn last so nothing ever occludes them
+    // Floating popups drawn last so nothing ever occludes them
     if (!meta.paused) {
-      this._drawFlyingSwapStars(
-        boards[0],
-        p1X,
-        10,
-        (pip) => ({ x: hudX + 6 + pip * 11 + 4, y: 130 }),
-        '#5ce1f6'
-      );
-      this._drawFlyingSwapStars(
-        boards[1],
-        p2X,
-        10,
-        (pip) => ({ x: hudX + hudW - 6 - 9 - pip * 11 + 4, y: 130 }),
-        '#a8ff78'
-      );
       this._drawPopups(boards[0], p1X, 10);
       this._drawPopups(boards[1], p2X, 10);
     }
@@ -1011,15 +937,6 @@ export class Renderer {
       this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
     } else if (meta.paused) {
       this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'PAUSED', 'P: RESUME', null);
-    } else if (versus.winner !== null) {
-      const title = versus.winner === 0 ? 'PLAYER 1 WINS!' : 'PLAYER 2 WINS!';
-      this._drawOverlay(
-        CANVAS_2P_W,
-        CANVAS_2P_H,
-        title,
-        `P1 ${boards[0].score} VS P2 ${boards[1].score}`,
-        'ENTER:REMATCH ESC:MENU'
-      );
     }
   }
 

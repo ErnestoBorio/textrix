@@ -47,6 +47,7 @@ const IGNORED_GENERATED = new Set([
   'data/font8x8.js',
   'data/generated-sprites.js',
   'data/generated-dicts.js',
+  'data/generated-songs.js',
 ]);
 let rebuildTimer = null;
 for (const [label, dir] of [['src', SRC_DIR], ['assets', ASSETS_DIR]]) {

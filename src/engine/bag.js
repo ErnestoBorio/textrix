@@ -47,6 +47,14 @@ export class PieceBag {
     this.pendingWildcards += count;
   }
 
+  consumePendingWildcard() {
+    if (this.pendingWildcards > 0) {
+      this.pendingWildcards--;
+      return true;
+    }
+    return false;
+  }
+
   _refillColorBag() {
     this.colorBag = shuffle([...PIECE_TYPES]);
   }
@@ -140,32 +148,42 @@ export class PieceBag {
   }
 
   nextPiece() {
-    const colorType = this._drawColor();
-    const isWildcard = this.pendingWildcards > 0;
-    const isCursed = !isWildcard && this.pendingCursePieces > 0;
+    const topColor = this._drawColor();
+    const bottomColor = this._drawColor();
+    const isCursed = this.pendingCursePieces > 0;
 
-    let letter;
-    if (isWildcard) {
-      this.pendingWildcards--;
-      letter = '*';
-    } else if (isCursed) {
+    let topLetter;
+    let bottomLetter;
+    if (isCursed) {
       this.pendingCursePieces--;
-      letter = this.drawRareLetter();
+      topLetter = this.drawRareLetter();
+      bottomLetter = this.drawRareLetter();
     } else {
-      letter = this._drawBalancedLetter();
+      topLetter = this._drawBalancedLetter();
+      bottomLetter = this._drawBalancedLetter();
     }
 
+    // Wildcards (*) are never previewed in the upcoming queue; Board morphs a cell on spawn.
     return {
-      type: colorType,
-      size: 1,
+      type: topColor,
+      size: 2,
       rotation: 0,
       isCursed,
       cells: [
         {
           dx: 0,
           dy: 0,
-          letter,
-          wildcard: isWildcard,
+          letter: topLetter,
+          colorId: isCursed ? 'CURSED' : topColor,
+          wildcard: false,
+          cursed: isCursed,
+        },
+        {
+          dx: 0,
+          dy: 1,
+          letter: bottomLetter,
+          colorId: isCursed ? 'CURSED' : bottomColor,
+          wildcard: false,
           cursed: isCursed,
         },
       ],

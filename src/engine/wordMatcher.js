@@ -112,9 +112,6 @@ function scoreCandidate(word, sliceCells, langPack) {
   for (let i = 0; i < sliceCells.length; i++) {
     const cell = sliceCells[i].cell;
     letterSum += langPack.letterPoints[word[i]] || 1;
-    if (cell.type === 'wildcard') {
-      continue;
-    }
     if (cell.rotten || cell.colorId === 'ROTTEN') {
       // Half-rotten tiles lose their color-match bonus
       sameColor = false;
@@ -402,11 +399,15 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
       }
     }
 
-    // 6+ letter perk: Wildcard (*) on next piece + brief slow-time
-    if (m.length >= 6) {
+    // 5+ letter perk: Wildcard (*) earned on next spawn; 6+ also grants brief slow-time
+    if (m.length >= 5) {
       earnedWildcard = true;
-      earnedSlowTime = true;
-      badges.push('WILD+SLOW!');
+      if (m.length >= 6) {
+        earnedSlowTime = true;
+        badges.push('WILD+SLOW!');
+      } else {
+        badges.push('WILD!');
+      }
     }
   }
 

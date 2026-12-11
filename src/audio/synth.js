@@ -15,6 +15,7 @@ export class RetroAudio {
     this.musicPlaying = false;
     this.songIndex = 0;
     this.songLoops = 0;
+    this.lockCurrentSong = false;
     this.stepIndex = 0;
     this.stepTimer = null;
     this.tempoBpm = 132;
@@ -67,13 +68,36 @@ export class RetroAudio {
     this.sfxEnabled = enabled;
   }
 
-  startMusic() {
+  startMusic({ songId = null, lockSong = false, restart = false } = {}) {
     this.unlock();
-    if (!this.musicEnabled || !this.ctx || this.musicPlaying) return;
+    if (!this.musicEnabled || !this.ctx) return;
+    this.lockCurrentSong = Boolean(lockSong);
+    if (songId) {
+      const idx = SONGS.findIndex((s) => s.id === songId);
+      if (idx >= 0 && (idx !== this.songIndex || restart)) {
+        this.songIndex = idx;
+        this.songLoops = 0;
+        this.stepIndex = 0;
+      }
+    } else if (restart) {
+      this.songLoops = 0;
+      this.stepIndex = 0;
+    }
+    if (this.musicPlaying) return;
     this.musicPlaying = true;
-    this.stepIndex = 0;
-    this.songLoops = 0;
     this._scheduleStep();
+  }
+
+  playMenuMusic() {
+    this.setTempo(132);
+    this.startMusic({ songId: 'garota-de-ipanema', lockSong: true, restart: !this.musicPlaying || this.getCurrentSong().id !== 'garota-de-ipanema' });
+  }
+
+  playGameMusic() {
+    const others = SONGS.filter((s) => s.id !== 'garota-de-ipanema');
+    const pool = others.length > 0 ? others : SONGS;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    this.startMusic({ songId: pick.id, lockSong: false, restart: true });
   }
 
   nextSong() {
@@ -92,12 +116,18 @@ export class RetroAudio {
   }
 
   _playPerc(kind) {
-    if (!this.ctx || !this.musicGain) return;
-    if (kind === 'r') {
-      // Dry woody Bossa rim-click (bandpass noise burst — zero high-pitched chirp)
+    if (!this.ctx || !this.musicGain || !kind) return;
+    if (kind.includes('b')) {
+      // Warm chiptune surdo / tambor bass drum punch
+      this._tone(118, 'triangle', 0.08, 0.24, 0, 46, false, this.musicGain);
+      this._filteredNoise(0.014, 0.03, 'lowpass', 700, 0.8, this.musicGain);
+    }
+    if (kind.includes('r')) {
+      // Dry woody Bossa/Samba rim-click / tamborim (bandpass noise burst — zero high-pitched chirp)
       this._filteredNoise(0.018, 0.055, 'bandpass', 1450, 2.5, this.musicGain);
-    } else if (kind === 's') {
-      // Soft cabasa shaker tick
+    }
+    if (kind.includes('s')) {
+      // Soft cabasa / ganzá shaker tick
       this._filteredNoise(0.016, 0.016, 'highpass', 3600, 0.7, this.musicGain);
     }
   }
@@ -133,7 +163,7 @@ export class RetroAudio {
     if (!this.musicPlaying || !this.musicEnabled || !this.ctx) return;
     const song = this.getCurrentSong();
     const effectiveBpm = song.baseBpm * this.speedScale;
-    const stepSec = 60 / effectiveBpm / 2; // 8th-note duration in seconds
+    const stepSec = 60 / effectiveBpm / (song.stepsPerBeat || 2);
     const stepMs = stepSec * 1000;
 
     if (this.ctx.state === 'running' && this.musicEnabled) {
@@ -145,13 +175,13 @@ export class RetroAudio {
 
       // 1. Lead melody (warm mid-register NES/C64 square wave with note-length sustain)
       if (m && NOTE_FREQ[m.note]) {
-        const dur = Math.max(0.09, m.len * stepSec * 0.9);
+        const dur = Math.max(0.055, m.len * stepSec * 0.9);
         this._tone(NOTE_FREQ[m.note], 'square', dur, 0.14, 0, null, m.len >= 2, this.musicGain);
       }
 
-      // 2. Syncopated Bossa chord comping (soft warm triangle triad)
+      // 2. Syncopated Bossa/Samba chord comping (soft warm triangle triad)
       if (ch && ch.notes) {
-        const dur = Math.max(0.08, ch.len * stepSec * 0.65);
+        const dur = Math.max(0.05, ch.len * stepSec * 0.65);
         for (let i = 0; i < ch.notes.length; i++) {
           const freq = NOTE_FREQ[ch.notes[i]];
           if (freq) {
@@ -176,7 +206,7 @@ export class RetroAudio {
     if (this.stepIndex >= song.length) {
       this.stepIndex = 0;
       this.songLoops++;
-      if (SONGS.length > 1 && this.songLoops >= (song.loopsBeforeRotate || 2)) {
+      if (!this.lockCurrentSong && SONGS.length > 1 && this.songLoops >= (song.loopsBeforeRotate || 2)) {
         this.songIndex = (this.songIndex + 1) % SONGS.length;
         this.songLoops = 0;
       }
@@ -271,19 +301,6 @@ export class RetroAudio {
       case 'lock':
         this._tone(130, 'triangle', 0.05, 0.12, 0, 82);
         break;
-      case 'swap':
-        this._tone(360, 'square', 0.055, 0.18, 0, 560);
-        this._tone(540, 'square', 0.065, 0.18, 0.045, 740);
-        break;
-      case 'swapStar': {
-        // Distinct crystalline star-collect chime when a swap star reaches the meter
-        const idx = Math.min(4, extra.index || 0);
-        const shift = Math.pow(1.12, idx);
-        this._tone(988 * shift, 'triangle', 0.08, 0.24, 0, null, false);
-        this._tone(1480 * shift, 'sine', 0.13, 0.22, 0.04, null, false);
-        this._tone(1976 * shift, 'triangle', 0.11, 0.14, 0.075, null, false);
-        break;
-      }
       case 'invalid':
         // Distinct retro double-buzz ("uh-uh" / illegal move) with sustained detuned square waves
         this._tone(210, 'square', 0.075, 0.32, 0, null, true);
@@ -307,6 +324,13 @@ export class RetroAudio {
       case 'blast':
         this._noise(0.22, 0.26);
         this._tone(180, 'sawtooth', 0.2, 0.22, 0, 55);
+        break;
+      case 'wildcard':
+        // Bright golden prize chime when a spawning letter surprises into *
+        [659, 784, 988, 1318].forEach((f, i) => {
+          this._tone(f, 'triangle', 0.11, 0.24, i * 0.045);
+          this._tone(f, 'square', 0.06, 0.08, i * 0.045);
+        });
         break;
       case 'curse':
         this._tone(310, 'sawtooth', 0.12, 0.2, 0, 175);

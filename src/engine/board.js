@@ -22,20 +22,17 @@ import {
   MAX_LOCK_RESETS,
   CLEAR_FLASH_DURATION,
   CASCADE_FALL_SPEED,
+  FLIP_ANIM_DURATION,
+  WILDCARD_MORPH_DURATION,
   POPUP_DURATION,
   SLOW_TIME_DURATION,
   SLOW_TIME_FACTOR,
+  WILDCARD_PRIZE_CHANCE,
+  WILDCARD_MIN_PIECES,
+  WILDCARD_COOLDOWN_PIECES,
   WORDS_PER_LEVEL,
   MIN_WORD_LEN,
   MAX_WORD_LEN,
-  START_SWAPS,
-  MAX_SWAPS,
-  SWAP_REWARD_4,
-  SWAP_REWARD_5,
-  SWAP_REWARD_6_PLUS,
-  INVALID_BUZZ_COOLDOWN,
-  INVALID_BUZZ_WINDOW,
-  INVALID_BUZZ_MAX,
   TILE_AGE_ROTTEN,
   TILE_AGE_STONE,
 } from '../config.js';
@@ -73,7 +70,8 @@ export class Board {
     this.level = 1;
     this.wordsCount = 0;
     this.lettersFallen = 0;
-    this.swaps = START_SWAPS;
+    this.piecesSpawned = 0;
+    this.piecesSinceWildcard = 0;
     this.maxChain = 0;
     this.longestWord = '';
     this.bestWordScore = 0;
@@ -91,6 +89,9 @@ export class Board {
     this.pendingClear = null;
     this.fallingBlocks = [];
     this.pendingScanAfterCascade = null;
+    this.gameOverClearSet = null;
+    this.gameOverClearTimer = 0;
+    this.gameOverCleared = false;
 
     // 2P incoming attacks (applied safely on next piece spawn)
     this.pendingGarbage = 0;
@@ -99,11 +100,7 @@ export class Board {
     // Visual effects
     this.popups = [];
     this.particles = [];
-    this.swapStars = [];
-    this.swapPipFlashes = Array(MAX_SWAPS).fill(0);
     this.shakeTimer = 0;
-    this.invalidSwapTimer = 0;
-    this.invalidSwapCol = -1;
     this.dangerRow = DANGER_START_ROW;
     this.dangerVisualY = DANGER_START_ROW * TILE;
     this.dangerScroll = 0;
@@ -111,9 +108,7 @@ export class Board {
     this.dangerActive = false;
     this.boardTime = 0;
     this.playTime = 0; // active gameplay seconds (used for progressive speed ramp)
-    this.invalidBuzzTimes = []; // rolling timestamps to rate-limit illegal-move buzzer
-    this.lockedSwapCols = new Map(); // col -> { topCell, bottomCell } already swapped once
-    this.pendingEndOfTurnLock = null; // { lockedRows: Set<number>, newCells: Set<object> }
+    this.pendingEndOfTurnLock = null; // { newCellObjs: Set<object> }
 
     this._populateStartingRows(START_MAX_HEIGHT);
     this._fillNextQueue();
@@ -232,11 +227,46 @@ export class Board {
     return false;
   }
 
-  _triggerGameOver() {
+  _queueGameOverWipe() {
     this.state = 'gameover';
     this.activePiece = null;
+    this.pendingEndOfTurnLock = null;
+    this.pendingClear = null;
+    this.fallingBlocks = [];
+
+    // Queue all remaining dropped blocks to flash and explode just like a match
+    const clearSet = new Set();
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (this.grid[r][c] !== null) {
+          clearSet.add(cellKey(r, c));
+        }
+      }
+    }
+    if (clearSet.size > 0) {
+      this.gameOverClearSet = clearSet;
+      this.gameOverClearTimer = CLEAR_FLASH_DURATION;
+      this.gameOverCleared = false;
+    } else {
+      this.gameOverClearSet = null;
+      this.gameOverClearTimer = 0;
+      this.gameOverCleared = true;
+    }
+  }
+
+  _triggerGameOver() {
+    this._queueGameOverWipe();
     this._emitSfx('gameover');
     if (this.callbacks.onGameOver) this.callbacks.onGameOver(this.playerIndex);
+  }
+
+  /**
+   * Ends the round on the surviving 2P board by wiping all blocks like a match
+   * without firing an extra gameover SFX or callback.
+   */
+  endRoundWipe() {
+    if (this.state === 'gameover') return;
+    this._queueGameOverWipe();
   }
 
   _spawnPiece(animateQueue = true) {
@@ -259,6 +289,32 @@ export class Board {
     const spawnX = Math.floor(COLS / 2);
     const spawnY = 0;
 
+    this.piecesSpawned++;
+    this.piecesSinceWildcard++;
+
+    // Surprise wildcard (*) prize: never shown in the queue; suddenly morphs one letter on spawn
+    const earnedWildcard = this.bag.consumePendingWildcard();
+    const randomWildcard =
+      !earnedWildcard &&
+      !next.isCursed &&
+      this.piecesSpawned >= WILDCARD_MIN_PIECES &&
+      this.piecesSinceWildcard >= WILDCARD_COOLDOWN_PIECES &&
+      Math.random() < WILDCARD_PRIZE_CHANCE;
+
+    let morphedCell = null;
+    if (earnedWildcard || randomWildcard) {
+      this.piecesSinceWildcard = 0;
+      const pickIdx = next.cells.length > 1 ? (Math.random() < 0.5 ? 0 : 1) : 0;
+      morphedCell = next.cells[pickIdx];
+      morphedCell.letter = '*';
+      // Keep the block's specific color so * participates in color matches normally
+      if (!morphedCell.colorId || morphedCell.colorId === 'CURSED') {
+        morphedCell.colorId = this.bag.drawColor();
+      }
+      morphedCell.wildcard = true;
+      morphedCell.cursed = false;
+    }
+
     this.activePiece = {
       type: next.type,
       size: next.size,
@@ -266,14 +322,22 @@ export class Board {
       x: spawnX,
       y: spawnY,
       cells: next.cells,
-      isCursed: next.isCursed,
+      isCursed: next.isCursed && !morphedCell,
       grounded: false,
       lockTimer: 0,
       lockResets: 0,
       softDropHoldTime: 0,
+      flipAnim: 0,
+      wildcardMorph: morphedCell ? 1.0 : 0,
     };
 
-    if (next.isCursed) {
+    if (morphedCell) {
+      const mx = (spawnX + morphedCell.dx + 0.5) * TILE;
+      const my = (morphedCell.dy + 0.5) * TILE;
+      this._spawnSparks(mx, my, '#ffd000', 8);
+      this._spawnSparks(mx, my, '#ffffff', 5);
+      this._emitSfx('wildcard');
+    } else if (next.isCursed) {
       this.incomingCurseNotice = 1.6;
       this._addPopup('CURSE!', 'RARE TILE', (spawnX + 0.5) * TILE, 18, '#ff78b8');
       this._emitSfx('curse');
@@ -360,7 +424,6 @@ export class Board {
     if (!this._collidesAtPixel(nextX, p.y, p.cells)) {
       p.x = nextX;
       p.softDropHoldTime = 0;
-      this.invalidBuzzTimes.length = 0;
       this._onSuccessfulAdjust();
       this._emitSfx('move');
       return true;
@@ -369,108 +432,28 @@ export class Board {
   }
 
   /**
-   * Returns the top two vertically stacked row indices in column `col`
-   * if the column has at least 2 tiles, or null otherwise.
+   * Flips the two stacked letters of the active vertical 2-block piece,
+   * triggering a 3D Z-axis rotation animation into the camera.
    */
-  getSwapTargetRows(col) {
-    if (col < 0 || col >= COLS) return null;
-    for (let r = 0; r < ROWS; r++) {
-      if (this.grid[r][col] !== null) {
-        if (r + 1 < ROWS && this.grid[r + 1][col] !== null) {
-          return { topR: r, bottomR: r + 1 };
-        }
-        return null;
-      }
-    }
-    return null;
-  }
-
-  /**
-   * Returns true if column `col` has >= 2 tiles, neither tile is a rock (garbage),
-   * those two tiles are not identical (same letter + same color), and that exact
-   * pair has not already been swapped.
-   */
-  canSwapColumn(col) {
-    const target = this.getSwapTargetRows(col);
-    if (!target) return false;
-    const topCell = this.grid[target.topR][col];
-    const bottomCell = this.grid[target.bottomR][col];
-    if (topCell.type === 'garbage' || bottomCell.type === 'garbage') {
-      return false;
-    }
-    if (
-      topCell.letter === bottomCell.letter &&
-      topCell.colorId === bottomCell.colorId &&
-      topCell.type === bottomCell.type
-    ) {
-      return false;
-    }
-    const locked = this.lockedSwapCols.get(col);
-    if (locked && topCell === locked.topCell && bottomCell === locked.bottomCell) {
-      return false;
-    }
-    return true;
-  }
-
-  /**
-   * Swaps the top two letters in the active piece's current column (costs 1 swap).
-   * Plays an illegal-move buzzer if swaps === 0, the column has fewer than 2 tiles,
-   * or those exact two tiles were already swapped.
-   */
-  swapTopTwo() {
+  flipActivePiece() {
     if (this.state !== 'playing' || !this.activePiece) return false;
-    const col = this.activePiece.x;
-    const target = this.getSwapTargetRows(col);
+    const p = this.activePiece;
+    if (!p.cells || p.cells.length < 2) return false;
 
-    if (this.swaps <= 0 || !target || !this.canSwapColumn(col)) {
-      this.invalidSwapTimer = 0.26;
-      this.invalidSwapCol = col;
-      this._emitInvalidBuzz();
-      return false;
-    }
+    const a = p.cells[0];
+    const b = p.cells[1];
+    [a.letter, b.letter] = [b.letter, a.letter];
+    [a.colorId, b.colorId] = [b.colorId, a.colorId];
+    [a.wildcard, b.wildcard] = [b.wildcard, a.wildcard];
+    [a.cursed, b.cursed] = [b.cursed, a.cursed];
 
-    const { topR, bottomR } = target;
-    const tmp = this.grid[topR][col];
-    this.grid[topR][col] = this.grid[bottomR][col];
-    this.grid[bottomR][col] = tmp;
-    this.swaps--;
-
-    // Lock this swapped pair so nervous double-taps cannot swap them back
-    this.lockedSwapCols.set(col, {
-      topCell: this.grid[topR][col],
-      bottomCell: this.grid[bottomR][col],
-    });
-
-    this._emitSfx('swap');
-    this._spawnSparks((col + 0.5) * TILE, bottomR * TILE, '#5ce1f6', 6);
-
-    // Immediately evaluate word matches triggered by the two swapped tiles
-    // while preserving the active falling piece if a clear/cascade runs
-    this.cascadeChain = 1;
-    this._evaluateAfterChange(new Set([cellKey(topR, col), cellKey(bottomR, col)]));
+    p.flipAnim = 1.0;
+    this._emitSfx('rotate');
     return true;
-  }
-
-  _emitInvalidBuzz() {
-    const now = this.boardTime;
-    // Prune timestamps outside the rolling window
-    while (this.invalidBuzzTimes.length > 0 && now - this.invalidBuzzTimes[0] > INVALID_BUZZ_WINDOW) {
-      this.invalidBuzzTimes.shift();
-    }
-    const last = this.invalidBuzzTimes[this.invalidBuzzTimes.length - 1];
-    if (last !== undefined && now - last < INVALID_BUZZ_COOLDOWN) {
-      return;
-    }
-    if (this.invalidBuzzTimes.length >= INVALID_BUZZ_MAX) {
-      return;
-    }
-    this.invalidBuzzTimes.push(now);
-    this._emitSfx('invalid');
   }
 
   rotate() {
-    // Single-letter 1x1 tiles do not rotate
-    return false;
+    return this.flipActivePiece();
   }
 
   setSoftDrop(active) {
@@ -509,7 +492,7 @@ export class Board {
       if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
         const placed = {
           letter: cell.letter,
-          colorId: cell.wildcard ? 'WILDCARD' : cell.cursed ? 'CURSED' : p.type,
+          colorId: cell.cursed ? 'CURSED' : (cell.colorId || p.type),
           type: cell.wildcard ? 'wildcard' : 'normal',
           cursed: cell.cursed,
           age: 0,
@@ -528,10 +511,7 @@ export class Board {
     this._emitSfx('lock');
 
     if (toppedOut) {
-      this.pendingEndOfTurnLock = null;
-      this.state = 'gameover';
-      this._emitSfx('gameover');
-      if (this.callbacks.onGameOver) this.callbacks.onGameOver(this.playerIndex);
+      this._triggerGameOver();
       return;
     }
 
@@ -626,37 +606,12 @@ export class Board {
     this.wordsCount += result.matchedWords.length;
     if (this.cascadeChain > this.maxChain) this.maxChain = this.cascadeChain;
 
-    let earnedSwaps = 0;
     let leveledUp = false;
     const newLevel = 1 + Math.floor(this.wordsCount / WORDS_PER_LEVEL);
     if (newLevel > this.level) {
       this.level = newLevel;
-      earnedSwaps += 1;
       leveledUp = true;
       this._emitSfx('levelup');
-    }
-
-    for (const m of result.matchedWords) {
-      if (m.length >= 6) earnedSwaps += SWAP_REWARD_6_PLUS;
-      else if (m.length === 5) earnedSwaps += SWAP_REWARD_5;
-      else if (m.length === 4) earnedSwaps += SWAP_REWARD_4;
-
-      if (m.isDiagonal) earnedSwaps += 1;
-      if (m.isBackward) earnedSwaps += 1;
-      if (m.colorMatch) earnedSwaps += 1;
-
-      const clearedCursed = m.cells.some((pos) => this.grid[pos.r][pos.c]?.cursed);
-      if (clearedCursed) earnedSwaps += 1;
-    }
-    if (result.hasCrossword) earnedSwaps += 1;
-    if (this.cascadeChain >= 2) earnedSwaps += 1;
-
-    let swapsBefore = this.swaps;
-    let swapsGained = 0;
-    if (earnedSwaps > 0 && this.swaps < MAX_SWAPS) {
-      swapsBefore = this.swaps;
-      this.swaps = Math.min(MAX_SWAPS, this.swaps + earnedSwaps);
-      swapsGained = this.swaps - swapsBefore;
     }
 
     if (result.earnedWildcard) {
@@ -681,36 +636,23 @@ export class Board {
       if (this.recentWords.length > 6) this.recentWords.pop();
 
       const avgC = m.cells.reduce((sum, p) => sum + p.c, 0) / m.cells.length;
-      const avgR = m.cells.reduce((sum, p) => sum + p.r, 0) / m.cells.length;
-      const px = (avgC + 0.5) * TILE;
-      const py = Math.max(20, avgR * TILE);
-      if (wi === 0) {
-        anchorX = px;
-        anchorY = py;
-      }
-
+      const minR = m.cells.reduce((best, p) => Math.min(best, p.r), ROWS);
       const multTag = m.totalMult > 1 ? ` x${m.totalMult}` : '';
       const badgeLine = m.badges.length > 0 ? m.badges.slice(0, 2).join(' ') : `+${m.finalScore}`;
       const mainLine = `${m.word} +${m.finalScore}`;
       const subLine = m.badges.length > 0 ? badgeLine : (multTag ? multTag.trim() : '');
       const color = m.length >= 6 ? '#ffd000' : m.colorMatch ? '#5ce1f6' : '#a8ff78';
-      this._addPopup(mainLine, subLine, px, py, color);
-    }
 
-    // Spawn flying star(s) from the match location to the swap meter (no floating swap text!)
-    if (swapsGained > 0) {
-      for (let i = 0; i < swapsGained; i++) {
-        this.swapStars.push({
-          startX: anchorX,
-          startY: anchorY,
-          targetPip: swapsBefore + i,
-          starIndex: i,
-          delay: i * 0.11,
-          age: 0,
-          duration: 0.52,
-          arcLift: 26 + (i % 2) * 10,
-        });
+      const px = (avgC + 0.5) * TILE;
+      const popH = subLine ? 19 : 11;
+      // Spawn cleanly in the row above the highest matched block so the word stays unobstructed
+      const py = Math.max(8, minR * TILE - popH);
+      if (wi === 0) {
+        anchorX = px;
+        anchorY = py;
       }
+
+      this._addPopup(mainLine, subLine, px, py, color);
     }
 
     if (leveledUp) {
@@ -868,12 +810,14 @@ export class Board {
     if (this.shakeTimer > 0) {
       this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     }
-    if (this.invalidSwapTimer > 0) {
-      this.invalidSwapTimer = Math.max(0, this.invalidSwapTimer - dt);
-      if (this.invalidSwapTimer === 0) this.invalidSwapCol = -1;
-    }
     if (this.queueSlide > 0) {
       this.queueSlide = Math.max(0, this.queueSlide - dt / 0.25);
+    }
+    if (this.activePiece && this.activePiece.flipAnim > 0) {
+      this.activePiece.flipAnim = Math.max(0, this.activePiece.flipAnim - dt / FLIP_ANIM_DURATION);
+    }
+    if (this.activePiece && this.activePiece.wildcardMorph > 0) {
+      this.activePiece.wildcardMorph = Math.max(0, this.activePiece.wildcardMorph - dt / WILDCARD_MORPH_DURATION);
     }
 
     const targetDangerY = this.dangerRow * TILE;
@@ -923,29 +867,28 @@ export class Board {
       }
     }
 
-    // Update flying swap stars & pip impact flashes
-    for (let i = 0; i < this.swapPipFlashes.length; i++) {
-      if (this.swapPipFlashes[i] > 0) {
-        this.swapPipFlashes[i] = Math.max(0, this.swapPipFlashes[i] - dt);
-      }
-    }
-    for (let i = this.swapStars.length - 1; i >= 0; i--) {
-      const st = this.swapStars[i];
-      if (st.delay > 0) {
-        st.delay = Math.max(0, st.delay - dt);
-        continue;
-      }
-      st.age += dt;
-      if (st.age >= st.duration) {
-        if (st.targetPip >= 0 && st.targetPip < this.swapPipFlashes.length) {
-          this.swapPipFlashes[st.targetPip] = 0.28;
+    if (this.state === 'gameover') {
+      if (!this.gameOverCleared) {
+        this.gameOverClearTimer -= dt;
+        if (this.gameOverClearTimer <= 0) {
+          if (this.gameOverClearSet) {
+            for (const key of this.gameOverClearSet) {
+              const [r, c] = key.split(',').map(Number);
+              const cell = this.grid[r][c];
+              if (!cell) continue;
+              const sparkColor = cell.type === 'garbage' ? '#c2c2be' : '#ffffff';
+              this._spawnSparks((c + 0.5) * TILE, (r + 0.5) * TILE, sparkColor, 4);
+              this.grid[r][c] = null;
+            }
+            this.gameOverClearSet = null;
+          }
+          this.gameOverCleared = true;
+          this.shakeTimer = Math.max(this.shakeTimer, 0.22);
+          this._emitSfx('blast');
         }
-        this._emitSfx('swapStar', { index: st.starIndex });
-        this.swapStars.splice(i, 1);
       }
+      return;
     }
-
-    if (this.state === 'gameover') return;
     this.playTime += dt;
 
     if (this.state === 'clearing') {
@@ -983,7 +926,6 @@ export class Board {
 
     const gravity = this.getGravitySpeed();
     const activeSoftDrop = this.softDropping;
-    const prevRow = Math.floor(p.y / TILE);
     const floorY = this._findFloorPixelY(p.x, p.y, p.cells);
 
     if (activeSoftDrop && !p.grounded) {
@@ -1015,12 +957,6 @@ export class Board {
     } else {
       p.y = nextY;
       p.grounded = false;
-      if (activeSoftDrop) {
-        const newRow = Math.floor(p.y / TILE);
-        if (newRow > prevRow) {
-          this.score += newRow - prevRow;
-        }
-      }
     }
   }
 }

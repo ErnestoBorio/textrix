@@ -206,6 +206,10 @@ class TextrixApp {
           onGameOver: (loserIdx) => {
             if (this.menuState.mode === 2) {
               this.versus.handleGameOver(loserIdx);
+              const winnerIdx = this.versus.winner;
+              if (winnerIdx !== null && this.boards[winnerIdx]) {
+                this.boards[winnerIdx].endRoundWipe();
+              }
               this.audio.stopMusic();
               this._announce(`Player ${this.versus.winner + 1} wins!`);
             } else {
@@ -228,7 +232,7 @@ class TextrixApp {
       this._resizeCanvas();
 
       if (this.menuState.music && this.audio.musicEnabled) {
-        this.audio.startMusic();
+        this.audio.playGameMusic();
       } else {
         this.audio.stopMusic();
       }
@@ -245,7 +249,11 @@ class TextrixApp {
     this.paused = false;
     this.autoPaused = false;
     this.confirmQuit = false;
-    this.audio.stopMusic();
+    if (this.menuState.music && this.audio.musicEnabled) {
+      this.audio.playMenuMusic();
+    } else {
+      this.audio.stopMusic();
+    }
     this.inputs[0].reset();
     this.inputs[1].reset();
     this.menuState.highScore = loadHighScore(this.menuState.lang);
@@ -276,6 +284,10 @@ class TextrixApp {
 
   _setAutoPaused(shouldPause) {
     if (shouldPause) {
+      if (this.screen === 'menu') {
+        this.audio.stopMusic();
+        return;
+      }
       if (this.screen !== 'playing' || this.paused || this.autoPaused || this._isRoundEnded()) return;
       this.autoPaused = true;
       this.audio.stopMusic();
@@ -283,6 +295,12 @@ class TextrixApp {
       this.inputs[1].reset();
       this._render(0);
     } else {
+      if (this.screen === 'menu') {
+        if (this.menuState.music && this.audio.musicEnabled) {
+          this.audio.playMenuMusic();
+        }
+        return;
+      }
       if (!this.autoPaused) return;
       this.autoPaused = false;
       this.lastTimestamp = performance.now();
@@ -299,8 +317,12 @@ class TextrixApp {
     const next = !this.audio.musicEnabled;
     this.audio.setMusicEnabled(next);
     this.menuState.music = next;
-    if (next && this.screen === 'playing' && !this.paused && !this.autoPaused && !this._isRoundEnded()) {
-      this.audio.startMusic();
+    if (next) {
+      if (this.screen === 'menu') {
+        this.audio.playMenuMusic();
+      } else if (this.screen === 'playing' && !this.paused && !this.autoPaused && !this._isRoundEnded()) {
+        this.audio.startMusic();
+      }
     }
   }
 
@@ -386,6 +408,9 @@ class TextrixApp {
     }
 
     if (this.screen === 'menu') {
+      if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
+        this.audio.playMenuMusic();
+      }
       if (code === 'ArrowUp') {
         this.menuState.cursor = (this.menuState.cursor + 2) % 3;
         this.audio.playSfx('menuMove');
@@ -464,7 +489,7 @@ class TextrixApp {
       if (code === 'ArrowLeft') inp.pressDir(-1, b);
       else if (code === 'ArrowRight') inp.pressDir(1, b);
       else if (code === 'ArrowDown') inp.downHeld = true;
-      else if (code === 'ArrowUp') b.swapTopTwo();
+      else if (code === 'ArrowUp') b.flipActivePiece();
     } else {
       // 2P simultaneous controls
       const b1 = this.boards[0];
@@ -472,17 +497,17 @@ class TextrixApp {
       const i1 = this.inputs[0];
       const i2 = this.inputs[1];
 
-      // Player 1: A/D move, S soft drop, W swap top 2
+      // Player 1: A/D move, S soft drop, W flip 2-block piece
       if (code === 'KeyA') i1.pressDir(-1, b1);
       else if (code === 'KeyD') i1.pressDir(1, b1);
       else if (code === 'KeyS') i1.downHeld = true;
-      else if (code === 'KeyW') b1.swapTopTwo();
+      else if (code === 'KeyW') b1.flipActivePiece();
 
-      // Player 2: Arrow keys (Up = swap top 2)
+      // Player 2: Arrow keys (Up = flip 2-block piece)
       if (code === 'ArrowLeft') i2.pressDir(-1, b2);
       else if (code === 'ArrowRight') i2.pressDir(1, b2);
       else if (code === 'ArrowDown') i2.downHeld = true;
-      else if (code === 'ArrowUp') b2.swapTopTwo();
+      else if (code === 'ArrowUp') b2.flipActivePiece();
     }
   }
 
@@ -510,6 +535,9 @@ class TextrixApp {
   _handleCanvasClick(e) {
     this.audio.unlock();
     if (this.screen !== 'menu') return;
+    if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
+      this.audio.playMenuMusic();
+    }
     const rect = this.canvas.getBoundingClientRect();
     const lx = ((e.clientX - rect.left) / rect.width) * this.canvas.width;
     const ly = ((e.clientY - rect.top) / rect.height) * this.canvas.height;
@@ -542,7 +570,7 @@ class TextrixApp {
       const left = pad.buttons[14]?.pressed || (pad.axes[0] || 0) < -0.5;
       const right = pad.buttons[15]?.pressed || (pad.axes[0] || 0) > 0.5;
       const down = pad.buttons[13]?.pressed || (pad.axes[1] || 0) > 0.5;
-      const swapBtn = pad.buttons[0]?.pressed || pad.buttons[12]?.pressed;
+      const flipBtn = pad.buttons[0]?.pressed || pad.buttons[12]?.pressed;
 
       if (left && !prev[0]) inp.pressDir(-1, b);
       else if (!left && prev[0]) inp.releaseDir(-1);
@@ -552,9 +580,9 @@ class TextrixApp {
 
       inp.downHeld = Boolean(down);
 
-      if (swapBtn && !prev[2]) b.swapTopTwo();
+      if (flipBtn && !prev[2]) b.flipActivePiece();
 
-      this.prevPadButtons[p] = [left, right, swapBtn];
+      this.prevPadButtons[p] = [left, right, flipBtn];
     }
   }
 
@@ -614,7 +642,14 @@ class TextrixApp {
 
     if (this.menuState.mode === 2) {
       this.versus.update(dt);
-      if (this.versus.winner !== null) return;
+      if (this.versus.winner !== null) {
+        for (let i = 0; i < this.boards.length; i++) {
+          if (this.boards[i].state === 'gameover') {
+            this.boards[i].update(dt);
+          }
+        }
+        return;
+      }
     }
 
     let maxSpeed = 15;

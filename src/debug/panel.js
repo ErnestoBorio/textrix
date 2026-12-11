@@ -18,30 +18,14 @@ export class DebugPanel {
     if (!this.metricsEl) return;
 
     let rows;
-    const songTitle = app.audio && app.audio.getCurrentSong ? app.audio.getCurrentSong().title : '-';
     if (app.screen !== 'playing' || !app.boards || app.boards.length === 0) {
-      rows = [
-        ['STATE', 'MENU'],
-        ['LETTERS FELL', '0'],
-        ['SONG', songTitle],
-      ];
+      rows = [['LETTERS FELL', '0']];
     } else if (app.boards.length === 1) {
-      const b = app.boards[0];
-      rows = [
-        ['LETTERS FELL', String(b.lettersFallen)],
-        ['DANGER ROW', String(b.dangerRow)],
-        ['SPEED', `${b.getGravitySpeed().toFixed(1)} px/s`],
-        ['SONG', songTitle],
-      ];
+      rows = [['LETTERS FELL', String(app.boards[0].lettersFallen)]];
     } else {
-      const b1 = app.boards[0];
-      const b2 = app.boards[1];
       rows = [
-        ['P1 FELL', String(b1.lettersFallen)],
-        ['P1 DANGER', `R${b1.dangerRow}`],
-        ['P2 FELL', String(b2.lettersFallen)],
-        ['P2 DANGER', `R${b2.dangerRow}`],
-        ['SONG', songTitle],
+        ['P1 FELL', String(app.boards[0].lettersFallen)],
+        ['P2 FELL', String(app.boards[1].lettersFallen)],
       ];
     }
 

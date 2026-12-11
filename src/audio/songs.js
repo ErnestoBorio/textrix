@@ -11,7 +11,9 @@
  * Add more Brazilian classics to SONGS to rotate automatically mid-game!
  */
 
-// Full chromatic frequency table (C2..C6) with sharp & flat aliases
+import { GENERATED_SONGS } from '../data/generated-songs.js';
+
+// Full chromatic frequency table (C2..B6) with sharp & flat aliases
 export const NOTE_FREQ = (() => {
   const names = [
     ['C'], ['Cs', 'Db'], ['D'], ['Ds', 'Eb'], ['E'], ['F'],
@@ -31,18 +33,29 @@ export const NOTE_FREQ = (() => {
 })();
 
 /**
- * Expands an array of 8th-note bars (each bar summing to 8 steps) of tokens like
- * 'G5:3' or 'R:2' (rest) into a flat step array of { note, len } | null.
+ * Expands an array of bars (each bar summing to 8 steps) of tokens like
+ * 'G5:3', 'R:2' (rest), or '-:4' (tie extending the previous note) into
+ * a flat step array of { note, len } | null.
  */
 function compileMelody(bars) {
   const out = [];
+  let lastNoteIdx = -1;
   for (let b = 0; b < bars.length; b++) {
     let used = 0;
     for (const tok of bars[b]) {
       const [note, lenStr] = tok.split(':');
       const len = Number(lenStr || 1);
-      out.push(note === 'R' ? null : { note, len });
-      for (let k = 1; k < len; k++) out.push(null);
+      if (note === '-' && lastNoteIdx >= 0) {
+        out[lastNoteIdx].len += len;
+        for (let k = 0; k < len; k++) out.push(null);
+      } else if (note === 'R') {
+        lastNoteIdx = -1;
+        for (let k = 0; k < len; k++) out.push(null);
+      } else {
+        lastNoteIdx = out.length;
+        out.push({ note, len });
+        for (let k = 1; k < len; k++) out.push(null);
+      }
       used += len;
     }
     if (used !== 8) {
@@ -93,6 +106,7 @@ function compileBossaAccompaniment(chordBars) {
 // --- Song 1: Garota de Ipanema (Tom Jobim, F Major, full 40-bar A-A-B-A form) ---
 
 const CHORD_VOICINGS = {
+  // F Major / Bossa (Garota de Ipanema)
   Fmaj7:  { root: 'F2',  fifth: 'C3',  notes: ['A3', 'C4', 'E4'] },
   G7:     { root: 'G2',  fifth: 'D3',  notes: ['B3', 'D4', 'F4'] },
   Gm7:    { root: 'G2',  fifth: 'D3',  notes: ['Bb3', 'D4', 'F4'] },
@@ -104,6 +118,11 @@ const CHORD_VOICINGS = {
   Eb7:    { root: 'Eb2', fifth: 'Bb2', notes: ['G3', 'Db4', 'F4'] },
   Am7:    { root: 'A2',  fifth: 'E3',  notes: ['C4', 'E4', 'G4'] },
   C7:     { root: 'C3',  fifth: 'G2',  notes: ['Bb3', 'D4', 'E4'] },
+  // D Mixolydian / Baião (Magalenha)
+  D:      { root: 'D2',  fifth: 'A2',  notes: ['D3', 'Fs3', 'A3'] },
+  C:      { root: 'C3',  fifth: 'G2',  notes: ['C3', 'E3', 'G3'] },
+  G:      { root: 'G2',  fifth: 'D3',  notes: ['B3', 'D4', 'G4'] },
+  Am:     { root: 'A2',  fifth: 'E3',  notes: ['A3', 'C4', 'E4'] },
 };
 
 const IPANEMA_A_MELODY = [
@@ -169,7 +188,196 @@ function buildGarotaDeIpanema() {
     id: 'garota-de-ipanema',
     title: 'GAROTA DE IPANEMA',
     baseBpm: 128,
-    loopsBeforeRotate: 2,
+    stepsPerBeat: 2,
+    loopsBeforeRotate: 1,
+    length: melody.length,
+    melody,
+    chords,
+    bass,
+    perc,
+  };
+}
+
+const PERC_CHAR_DECODE = {
+  s: 's',
+  r: 'r',
+  b: 'b',
+  R: 'rs',
+  B: 'bs',
+  X: 'br',
+  A: 'brs',
+};
+
+/**
+ * Expands a compact MIDI-compiled song from src/data/generated-songs.js
+ * into step-indexed arrays matching the sequencer format.
+ */
+function unpackGeneratedSong(raw) {
+  const melody = new Array(raw.length).fill(null);
+  for (const [step, note, len] of raw.melody) {
+    melody[step] = { note, len };
+  }
+  const chords = new Array(raw.length).fill(null);
+  for (const [step, notes, len] of raw.chords) {
+    chords[step] = { notes, len };
+  }
+  const bass = new Array(raw.length).fill(null);
+  for (const [step, note, len] of raw.bass) {
+    bass[step] = { note, len };
+  }
+  const perc = new Array(raw.length).fill(null);
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw.perc[i];
+    perc[i] = PERC_CHAR_DECODE[ch] || null;
+  }
+  return {
+    id: raw.id,
+    title: raw.title,
+    baseBpm: raw.baseBpm,
+    stepsPerBeat: raw.stepsPerBeat,
+    loopsBeforeRotate: raw.loopsBeforeRotate,
+    length: raw.length,
+    melody,
+    chords,
+    bass,
+    perc,
+  };
+}
+
+// --- Song 2: Lambada / Chorando Se Foi (Kaoma — imported directly from assets/Lambada.mid) ---
+function buildLambada() {
+  return unpackGeneratedSong(GENERATED_SONGS.lambada);
+}
+
+// --- Song 3: Mas Que Nada (Jorge Ben Jor — imported directly from assets/Jorge_Ben_JorMais_Que_Nada.mid) ---
+function buildMasQueNada() {
+  return unpackGeneratedSong(GENERATED_SONGS['mas-que-nada']);
+}
+
+// --- Song 4: Magalenha (Carlinhos Brown / Sérgio Mendes, D Mixolydian, 2/4 @ 106 BPM) ---
+// Transcribed directly from the 1992 vocal/harmony score (8 sixteenth-note steps per 2/4 bar).
+
+const MAGALENHA_A_BARS = [
+  ['D5:4', 'A4:2', 'B4:2'],           // 1: Vem Ma-ga-
+  ['C5:2', 'C5:2', 'B4:2', 'A4:2'],   // 2: -le-nha ro-jão,
+  ['R:4', 'A4:2', 'B4:2'],            // 3: traz a
+  ['C5:2', 'C5:2', 'B4:4'],           // 4: le-nha pro
+  ['A4:2', 'G4:2', 'A4:2', 'B4:2'],   // 5: fo-gão; vem fa-
+  ['C5:2', 'C5:2', 'B4:2', 'B4:2'],   // 6: -zer ar-ma-cã-
+  ['A4:8'],                           // 7: -o (tied)
+  ['-:4', 'R:4'],                     // 8: -o.
+  ['D5:4', 'A4:2', 'B4:2'],           // 9: Ho-je é um
+  ['C5:2', 'C5:2', 'C5:2', 'B4:2'],   // 10: di-a de sol;
+  ['R:4', 'A4:2', 'B4:2'],            // 11: al-e-
+  ['C5:2', 'C5:2', 'B4:4'],           // 12: -grí-a de
+  ['A4:2', 'G4:2', 'A4:2', 'B4:2'],   // 13: co-ió é cur-
+  ['C5:2', 'C5:2', 'B4:2', 'B4:2'],   // 14: -tir o ver-
+  ['A4:8'],                           // 15: -ão.
+  ['R:8'],                            // 16: (break)
+];
+
+const MAGALENHA_HOOK_BARS = [
+  ['D5:4', 'A4:4'],                   // Te, Te
+  ['C5:2', 'C5:2', 'B4:2', 'C5:2'],   // Te Te__ Te
+  ['R:8'],                            // (batucada)
+  ['R:8'],                            // (batucada)
+];
+
+const MAGALENHA_HOOK_TO_B_BARS = [
+  ['D5:4', 'A4:4'],                   // Te, Te
+  ['C5:2', 'C5:2', 'B4:2', 'C5:2'],   // Te Te__ Te
+  ['R:8'],                            // (batucada)
+  ['R:5', 'C5:1', 'B4:1', 'A4:1'],    // (batucada) + Ca-lan-gu-
+];
+
+const MAGALENHA_B_BODY = [
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // lan-go do ca-lan-go da pre-
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // ti-nha, 'To can-tan-do es-sa mu-
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // di-nha pra se-nho-ra se lem-
+  ['C5:2', 'R:3', 'C5:1', 'B4:1', 'A4:1'],                          // bra. Da-que-le
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // tem-po que vi-vi-a la na
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // ro-ça com'ma fi-lha Na ba-
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // rri-ga é ou-tra fi-lha pra cri-
+];
+
+const MAGALENHA_MELODY_BARS = [
+  ...MAGALENHA_A_BARS,
+  ...MAGALENHA_HOOK_BARS,
+  ...MAGALENHA_HOOK_TO_B_BARS,
+  ...MAGALENHA_B_BODY,
+  ['A4:3', 'R:2', 'C5:1', 'B4:1', 'A4:1'], // 1st ending: ar, Ca-lan-gu-
+  ...MAGALENHA_B_BODY,
+  ['A4:2', 'R:6'],                         // 2nd ending: ar.
+  ...MAGALENHA_HOOK_BARS,
+  ...MAGALENHA_HOOK_BARS,
+];
+
+const MAGALENHA_CHORD_SPEC = [
+  // A (16 bars): [chord, isBatucadaBreak]
+  ['D', false],  ['C', false],  ['Am', false], ['C', false],
+  ['G', false],  ['C', false],  ['Am', false], ['Am', false],
+  ['D', false],  ['C', false],  ['Am', false], ['C', false],
+  ['G', false],  ['C', false],  ['Am', false], ['Am', true],
+  // Hook 1 (2x4 bars)
+  ['D', false],  ['C', false],  ['D', true],   ['Am', true],
+  ['D', false],  ['C', false],  ['D', true],   ['Am', true],
+  // B pass 1 (8 bars)
+  ['C', false],  ['C', false],  ['C', false],  ['Am', false],
+  ['C', false],  ['C', false],  ['C', false],  ['Am', false],
+  // B pass 2 (8 bars)
+  ['C', false],  ['C', false],  ['C', false],  ['Am', false],
+  ['C', false],  ['C', false],  ['C', false],  ['Am', true],
+  // Hook 2 (2x4 bars)
+  ['D', false],  ['C', false],  ['D', true],   ['Am', true],
+  ['D', false],  ['C', false],  ['D', true],   ['Am', true],
+];
+
+function compileMagalenhaAccompaniment(chordSpec) {
+  const bass = [];
+  const chords = [];
+  const perc = [];
+
+  for (let b = 0; b < chordSpec.length; b++) {
+    const [chordName, isBreak] = chordSpec[b];
+    const { root, fifth, notes } = CHORD_VOICINGS[chordName];
+    const even = b % 2 === 0;
+
+    // Driving Bahian Samba-Reggae / Baião bass (8 sixteenth-note steps per 2/4 bar)
+    bass.push(
+      { note: root, len: 3 }, null, null,
+      { note: fifth, len: 1 },
+      { note: root, len: 2 }, null,
+      { note: fifth, len: 2 }, null
+    );
+
+    // Syncopated chord comping (muted on pure batucada breaks so the drums punch through!)
+    const hitSteps = isBreak ? [] : [0, 3, 6];
+    const barPerc = isBreak
+      ? (even
+        ? ['b', 's', 'r', 'b', 'br', 's', 'r', 'r']
+        : ['b', 'r', 's', 'b', 'br', 'r', 'b', 'rs'])
+      : (even
+        ? ['bs', 's', 'rs', 'bs', 'bs', 'rs', 'rs', 's']
+        : ['bs', 's', 'rs', 's', 'bs', 'rs', 'bs', 'rs']);
+
+    for (let s = 0; s < 8; s++) {
+      chords.push(hitSteps.includes(s) ? { notes, len: 2 } : null);
+      perc.push(barPerc[s]);
+    }
+  }
+
+  return { bass, chords, perc };
+}
+
+function buildMagalenha() {
+  const melody = compileMelody(MAGALENHA_MELODY_BARS);
+  const { bass, chords, perc } = compileMagalenhaAccompaniment(MAGALENHA_CHORD_SPEC);
+  return {
+    id: 'magalenha',
+    title: 'MAGALENHA',
+    baseBpm: 106,
+    stepsPerBeat: 4,
+    loopsBeforeRotate: 1,
     length: melody.length,
     melody,
     chords,
@@ -180,4 +388,7 @@ function buildGarotaDeIpanema() {
 
 export const SONGS = [
   buildGarotaDeIpanema(),
+  buildLambada(),
+  buildMasQueNada(),
+  buildMagalenha(),
 ];

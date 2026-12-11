@@ -79,63 +79,6 @@ body {
   border: 0;
 }
 
-.arcade-shell {
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-}
-
-.debug-panel {
-  width: 184px;
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  color: var(--text);
-}
-
-.debug-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 6px;
-  border-bottom: 1px solid #253154;
-}
-
-.debug-badge {
-  padding: 2px 6px;
-  background: #e5b822;
-  color: #120d00;
-  font-weight: 700;
-  font-size: 11px;
-}
-
-.debug-metrics {
-  margin: 0;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px 10px;
-  align-items: baseline;
-}
-
-.debug-metrics dt {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.debug-metrics dd {
-  margin: 0;
-  color: var(--accent);
-  font-weight: 700;
-  text-align: right;
-}
 
   </style>
 </head>
@@ -143,12 +86,6 @@ body {
   <main class="arcade-shell">
     <h1 class="sr-only">Textrix — Retro Pixel-Art Word Tetris</h1>
 
-    <aside id="debug-panel" class="debug-panel" aria-label="Debug panel">
-      <div class="debug-header">
-        <span class="debug-badge">DEBUG</span>
-      </div>
-      <dl id="debug-metrics" class="debug-metrics"></dl>
-    </aside>
 
     <section id="game-stage" class="game-stage" aria-label="Textrix game canvas">
       <canvas
@@ -187,7 +124,7 @@ const BOARD_H = ROWS * TILE; // 220 px
 const MIN_WORD_LEN = 3;
 const MAX_WORD_LEN = 9;
 const START_MAX_HEIGHT = 2;          // Pre-populate bottom of board up to 2 rows tall
-const DANGER_START_ROW = 3;          // Danger bar starts on row 3 (3 rows below top)
+const DANGER_START_ROW = 1;          // Danger bar starts on row 1 (extra room for 2-block vertical pieces)
 const DANGER_MAX_ROW = 11;           // Lowest row the danger bar can descend to (leaves 9 playable rows)
 const DANGER_DROP_EVERY_LETTERS = 30; // Descends by 1 row every 30 fallen letters
 const DANGER_ALERT_ROWS = 3;         // Alert activates when tallest column reaches 3 rows below danger bar
@@ -217,9 +154,16 @@ const ARR_INTERVAL = 0.048;          // Auto Repeat Rate (horizontal hold repeat
 // State animation durations
 const CLEAR_FLASH_DURATION = 0.48;   // Highlight matched words
 const CASCADE_FALL_SPEED = 240;      // Column gravity drop speed (px/s)
+const FLIP_ANIM_DURATION = 0.18;     // 3D Z-axis flip animation duration when pressing Up (s)
+const WILDCARD_MORPH_DURATION = 0.42; // Golden flash when a spawning letter turns into * (s)
 const POPUP_DURATION = 2.35;         // Floating word/score popup lifetime
 const SLOW_TIME_DURATION = 6.0;      // 6+ letter word slow-gravity bonus (s)
 const SLOW_TIME_FACTOR = 0.48;       // Half-speed gravity during slow-time
+
+// Rare surprise wildcard (*) prize tuning (never shown in queue; morphs on spawn)
+const WILDCARD_PRIZE_CHANCE = 0.04;     // 4% chance per eligible piece after cooldown (~1 every ~35 pieces)
+const WILDCARD_MIN_PIECES = 6;          // Earliest piece count eligible for a random prize wildcard
+const WILDCARD_COOLDOWN_PIECES = 12;    // Minimum pieces between random prize wildcards
 
 // Scoring constants
 const WORD_LENGTH_MULT = {
@@ -237,16 +181,6 @@ const MULT_DIAGONAL = 2;             // Diagonal word bonus (harder than orthogo
 const MULT_BACKWARD = 2;             // Backwards word bonus (R->L or B->T)
 const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)
 const WORDS_PER_LEVEL = 8;           // Words matched per level-up
-
-// Column top-2 swap charges
-const START_SWAPS = 2;
-const MAX_SWAPS = 5;
-const SWAP_REWARD_4 = 1;
-const SWAP_REWARD_5 = 2;
-const SWAP_REWARD_6_PLUS = MAX_SWAPS;
-const INVALID_BUZZ_COOLDOWN = 0.28;  // Minimum gap between invalid-move buzzes (s)
-const INVALID_BUZZ_WINDOW = 3.0;     // Rolling window for invalid-move buzz limit (s)
-const INVALID_BUZZ_MAX = 2;          // Max invalid-move buzzes allowed per window
 
 // Block aging lifecycle
 const TILE_AGE_ROTTEN = 40;          // Turns until a placed letter becomes half-rotten (still usable)
@@ -287,23 +221,20 @@ __exp.DAS_DELAY = DAS_DELAY;
 __exp.ARR_INTERVAL = ARR_INTERVAL;
 __exp.CLEAR_FLASH_DURATION = CLEAR_FLASH_DURATION;
 __exp.CASCADE_FALL_SPEED = CASCADE_FALL_SPEED;
+__exp.FLIP_ANIM_DURATION = FLIP_ANIM_DURATION;
+__exp.WILDCARD_MORPH_DURATION = WILDCARD_MORPH_DURATION;
 __exp.POPUP_DURATION = POPUP_DURATION;
 __exp.SLOW_TIME_DURATION = SLOW_TIME_DURATION;
 __exp.SLOW_TIME_FACTOR = SLOW_TIME_FACTOR;
+__exp.WILDCARD_PRIZE_CHANCE = WILDCARD_PRIZE_CHANCE;
+__exp.WILDCARD_MIN_PIECES = WILDCARD_MIN_PIECES;
+__exp.WILDCARD_COOLDOWN_PIECES = WILDCARD_COOLDOWN_PIECES;
 __exp.WORD_LENGTH_MULT = WORD_LENGTH_MULT;
 __exp.MULT_COLOR_MATCH = MULT_COLOR_MATCH;
 __exp.MULT_DIAGONAL = MULT_DIAGONAL;
 __exp.MULT_BACKWARD = MULT_BACKWARD;
 __exp.MULT_CROSSWORD = MULT_CROSSWORD;
 __exp.WORDS_PER_LEVEL = WORDS_PER_LEVEL;
-__exp.START_SWAPS = START_SWAPS;
-__exp.MAX_SWAPS = MAX_SWAPS;
-__exp.SWAP_REWARD_4 = SWAP_REWARD_4;
-__exp.SWAP_REWARD_5 = SWAP_REWARD_5;
-__exp.SWAP_REWARD_6_PLUS = SWAP_REWARD_6_PLUS;
-__exp.INVALID_BUZZ_COOLDOWN = INVALID_BUZZ_COOLDOWN;
-__exp.INVALID_BUZZ_WINDOW = INVALID_BUZZ_WINDOW;
-__exp.INVALID_BUZZ_MAX = INVALID_BUZZ_MAX;
 __exp.TILE_AGE_ROTTEN = TILE_AGE_ROTTEN;
 __exp.TILE_AGE_STONE = TILE_AGE_STONE;
 __exp.STORAGE_KEY = STORAGE_KEY;
@@ -794,6 +725,14 @@ class PieceBag {
     this.pendingWildcards += count;
   }
 
+  consumePendingWildcard() {
+    if (this.pendingWildcards > 0) {
+      this.pendingWildcards--;
+      return true;
+    }
+    return false;
+  }
+
   _refillColorBag() {
     this.colorBag = shuffle([...PIECE_TYPES]);
   }
@@ -887,32 +826,42 @@ class PieceBag {
   }
 
   nextPiece() {
-    const colorType = this._drawColor();
-    const isWildcard = this.pendingWildcards > 0;
-    const isCursed = !isWildcard && this.pendingCursePieces > 0;
+    const topColor = this._drawColor();
+    const bottomColor = this._drawColor();
+    const isCursed = this.pendingCursePieces > 0;
 
-    let letter;
-    if (isWildcard) {
-      this.pendingWildcards--;
-      letter = '*';
-    } else if (isCursed) {
+    let topLetter;
+    let bottomLetter;
+    if (isCursed) {
       this.pendingCursePieces--;
-      letter = this.drawRareLetter();
+      topLetter = this.drawRareLetter();
+      bottomLetter = this.drawRareLetter();
     } else {
-      letter = this._drawBalancedLetter();
+      topLetter = this._drawBalancedLetter();
+      bottomLetter = this._drawBalancedLetter();
     }
 
+    // Wildcards (*) are never previewed in the upcoming queue; Board morphs a cell on spawn.
     return {
-      type: colorType,
-      size: 1,
+      type: topColor,
+      size: 2,
       rotation: 0,
       isCursed,
       cells: [
         {
           dx: 0,
           dy: 0,
-          letter,
-          wildcard: isWildcard,
+          letter: topLetter,
+          colorId: isCursed ? 'CURSED' : topColor,
+          wildcard: false,
+          cursed: isCursed,
+        },
+        {
+          dx: 0,
+          dy: 1,
+          letter: bottomLetter,
+          colorId: isCursed ? 'CURSED' : bottomColor,
+          wildcard: false,
           cursed: isCursed,
         },
       ],
@@ -1027,9 +976,6 @@ function scoreCandidate(word, sliceCells, langPack) {
   for (let i = 0; i < sliceCells.length; i++) {
     const cell = sliceCells[i].cell;
     letterSum += langPack.letterPoints[word[i]] || 1;
-    if (cell.type === 'wildcard') {
-      continue;
-    }
     if (cell.rotten || cell.colorId === 'ROTTEN') {
       // Half-rotten tiles lose their color-match bonus
       sameColor = false;
@@ -1317,11 +1263,15 @@ function evaluateBoard(grid, activeCells, dictSet, langPack, level, cascadeChain
       }
     }
 
-    // 6+ letter perk: Wildcard (*) on next piece + brief slow-time
-    if (m.length >= 6) {
+    // 5+ letter perk: Wildcard (*) earned on next spawn; 6+ also grants brief slow-time
+    if (m.length >= 5) {
       earnedWildcard = true;
-      earnedSlowTime = true;
-      badges.push('WILD+SLOW!');
+      if (m.length >= 6) {
+        earnedSlowTime = true;
+        badges.push('WILD+SLOW!');
+      } else {
+        badges.push('WILD!');
+      }
     }
   }
 
@@ -1341,7 +1291,7 @@ __exp.evaluateBoard = evaluateBoard;
 
 };
 __mods["engine/board.js"] = function (__exp, __req) {
-const { TILE, UI_TILE, COLS, ROWS, START_MAX_HEIGHT, DANGER_START_ROW, DANGER_MAX_ROW, DANGER_DROP_EVERY_LETTERS, DANGER_ALERT_ROWS, NEXT_QUEUE_SIZE, BASE_FALL_SPEED, FALL_SPEED_PER_LEVEL, FALL_SPEED_PER_SEC, FALL_SPEED_PER_WORD, MAX_FALL_SPEED, SOFT_DROP_START_SPEED, SOFT_DROP_QUAD_ACCEL, SOFT_DROP_MAX_SPEED, LOCK_DELAY, SOFT_DROP_LOCK_DELAY, MAX_LOCK_RESETS, CLEAR_FLASH_DURATION, CASCADE_FALL_SPEED, POPUP_DURATION, SLOW_TIME_DURATION, SLOW_TIME_FACTOR, WORDS_PER_LEVEL, MIN_WORD_LEN, MAX_WORD_LEN, START_SWAPS, MAX_SWAPS, SWAP_REWARD_4, SWAP_REWARD_5, SWAP_REWARD_6_PLUS, INVALID_BUZZ_COOLDOWN, INVALID_BUZZ_WINDOW, INVALID_BUZZ_MAX, TILE_AGE_ROTTEN, TILE_AGE_STONE } = __req("config.js");
+const { TILE, UI_TILE, COLS, ROWS, START_MAX_HEIGHT, DANGER_START_ROW, DANGER_MAX_ROW, DANGER_DROP_EVERY_LETTERS, DANGER_ALERT_ROWS, NEXT_QUEUE_SIZE, BASE_FALL_SPEED, FALL_SPEED_PER_LEVEL, FALL_SPEED_PER_SEC, FALL_SPEED_PER_WORD, MAX_FALL_SPEED, SOFT_DROP_START_SPEED, SOFT_DROP_QUAD_ACCEL, SOFT_DROP_MAX_SPEED, LOCK_DELAY, SOFT_DROP_LOCK_DELAY, MAX_LOCK_RESETS, CLEAR_FLASH_DURATION, CASCADE_FALL_SPEED, FLIP_ANIM_DURATION, WILDCARD_MORPH_DURATION, POPUP_DURATION, SLOW_TIME_DURATION, SLOW_TIME_FACTOR, WILDCARD_PRIZE_CHANCE, WILDCARD_MIN_PIECES, WILDCARD_COOLDOWN_PIECES, WORDS_PER_LEVEL, MIN_WORD_LEN, MAX_WORD_LEN, TILE_AGE_ROTTEN, TILE_AGE_STONE } = __req("config.js");
 const { PieceBag } = __req("engine/bag.js");
 const { evaluateBoard } = __req("engine/wordMatcher.js");
 function cellKey(r, c) {
@@ -1375,7 +1325,8 @@ class Board {
     this.level = 1;
     this.wordsCount = 0;
     this.lettersFallen = 0;
-    this.swaps = START_SWAPS;
+    this.piecesSpawned = 0;
+    this.piecesSinceWildcard = 0;
     this.maxChain = 0;
     this.longestWord = '';
     this.bestWordScore = 0;
@@ -1393,6 +1344,9 @@ class Board {
     this.pendingClear = null;
     this.fallingBlocks = [];
     this.pendingScanAfterCascade = null;
+    this.gameOverClearSet = null;
+    this.gameOverClearTimer = 0;
+    this.gameOverCleared = false;
 
     // 2P incoming attacks (applied safely on next piece spawn)
     this.pendingGarbage = 0;
@@ -1401,11 +1355,7 @@ class Board {
     // Visual effects
     this.popups = [];
     this.particles = [];
-    this.swapStars = [];
-    this.swapPipFlashes = Array(MAX_SWAPS).fill(0);
     this.shakeTimer = 0;
-    this.invalidSwapTimer = 0;
-    this.invalidSwapCol = -1;
     this.dangerRow = DANGER_START_ROW;
     this.dangerVisualY = DANGER_START_ROW * TILE;
     this.dangerScroll = 0;
@@ -1413,9 +1363,7 @@ class Board {
     this.dangerActive = false;
     this.boardTime = 0;
     this.playTime = 0; // active gameplay seconds (used for progressive speed ramp)
-    this.invalidBuzzTimes = []; // rolling timestamps to rate-limit illegal-move buzzer
-    this.lockedSwapCols = new Map(); // col -> { topCell, bottomCell } already swapped once
-    this.pendingEndOfTurnLock = null; // { lockedRows: Set<number>, newCells: Set<object> }
+    this.pendingEndOfTurnLock = null; // { newCellObjs: Set<object> }
 
     this._populateStartingRows(START_MAX_HEIGHT);
     this._fillNextQueue();
@@ -1534,11 +1482,46 @@ class Board {
     return false;
   }
 
-  _triggerGameOver() {
+  _queueGameOverWipe() {
     this.state = 'gameover';
     this.activePiece = null;
+    this.pendingEndOfTurnLock = null;
+    this.pendingClear = null;
+    this.fallingBlocks = [];
+
+    // Queue all remaining dropped blocks to flash and explode just like a match
+    const clearSet = new Set();
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (this.grid[r][c] !== null) {
+          clearSet.add(cellKey(r, c));
+        }
+      }
+    }
+    if (clearSet.size > 0) {
+      this.gameOverClearSet = clearSet;
+      this.gameOverClearTimer = CLEAR_FLASH_DURATION;
+      this.gameOverCleared = false;
+    } else {
+      this.gameOverClearSet = null;
+      this.gameOverClearTimer = 0;
+      this.gameOverCleared = true;
+    }
+  }
+
+  _triggerGameOver() {
+    this._queueGameOverWipe();
     this._emitSfx('gameover');
     if (this.callbacks.onGameOver) this.callbacks.onGameOver(this.playerIndex);
+  }
+
+  /**
+   * Ends the round on the surviving 2P board by wiping all blocks like a match
+   * without firing an extra gameover SFX or callback.
+   */
+  endRoundWipe() {
+    if (this.state === 'gameover') return;
+    this._queueGameOverWipe();
   }
 
   _spawnPiece(animateQueue = true) {
@@ -1561,6 +1544,32 @@ class Board {
     const spawnX = Math.floor(COLS / 2);
     const spawnY = 0;
 
+    this.piecesSpawned++;
+    this.piecesSinceWildcard++;
+
+    // Surprise wildcard (*) prize: never shown in the queue; suddenly morphs one letter on spawn
+    const earnedWildcard = this.bag.consumePendingWildcard();
+    const randomWildcard =
+      !earnedWildcard &&
+      !next.isCursed &&
+      this.piecesSpawned >= WILDCARD_MIN_PIECES &&
+      this.piecesSinceWildcard >= WILDCARD_COOLDOWN_PIECES &&
+      Math.random() < WILDCARD_PRIZE_CHANCE;
+
+    let morphedCell = null;
+    if (earnedWildcard || randomWildcard) {
+      this.piecesSinceWildcard = 0;
+      const pickIdx = next.cells.length > 1 ? (Math.random() < 0.5 ? 0 : 1) : 0;
+      morphedCell = next.cells[pickIdx];
+      morphedCell.letter = '*';
+      // Keep the block's specific color so * participates in color matches normally
+      if (!morphedCell.colorId || morphedCell.colorId === 'CURSED') {
+        morphedCell.colorId = this.bag.drawColor();
+      }
+      morphedCell.wildcard = true;
+      morphedCell.cursed = false;
+    }
+
     this.activePiece = {
       type: next.type,
       size: next.size,
@@ -1568,14 +1577,22 @@ class Board {
       x: spawnX,
       y: spawnY,
       cells: next.cells,
-      isCursed: next.isCursed,
+      isCursed: next.isCursed && !morphedCell,
       grounded: false,
       lockTimer: 0,
       lockResets: 0,
       softDropHoldTime: 0,
+      flipAnim: 0,
+      wildcardMorph: morphedCell ? 1.0 : 0,
     };
 
-    if (next.isCursed) {
+    if (morphedCell) {
+      const mx = (spawnX + morphedCell.dx + 0.5) * TILE;
+      const my = (morphedCell.dy + 0.5) * TILE;
+      this._spawnSparks(mx, my, '#ffd000', 8);
+      this._spawnSparks(mx, my, '#ffffff', 5);
+      this._emitSfx('wildcard');
+    } else if (next.isCursed) {
       this.incomingCurseNotice = 1.6;
       this._addPopup('CURSE!', 'RARE TILE', (spawnX + 0.5) * TILE, 18, '#ff78b8');
       this._emitSfx('curse');
@@ -1662,7 +1679,6 @@ class Board {
     if (!this._collidesAtPixel(nextX, p.y, p.cells)) {
       p.x = nextX;
       p.softDropHoldTime = 0;
-      this.invalidBuzzTimes.length = 0;
       this._onSuccessfulAdjust();
       this._emitSfx('move');
       return true;
@@ -1671,108 +1687,28 @@ class Board {
   }
 
   /**
-   * Returns the top two vertically stacked row indices in column `col`
-   * if the column has at least 2 tiles, or null otherwise.
+   * Flips the two stacked letters of the active vertical 2-block piece,
+   * triggering a 3D Z-axis rotation animation into the camera.
    */
-  getSwapTargetRows(col) {
-    if (col < 0 || col >= COLS) return null;
-    for (let r = 0; r < ROWS; r++) {
-      if (this.grid[r][col] !== null) {
-        if (r + 1 < ROWS && this.grid[r + 1][col] !== null) {
-          return { topR: r, bottomR: r + 1 };
-        }
-        return null;
-      }
-    }
-    return null;
-  }
-
-  /**
-   * Returns true if column `col` has >= 2 tiles, neither tile is a rock (garbage),
-   * those two tiles are not identical (same letter + same color), and that exact
-   * pair has not already been swapped.
-   */
-  canSwapColumn(col) {
-    const target = this.getSwapTargetRows(col);
-    if (!target) return false;
-    const topCell = this.grid[target.topR][col];
-    const bottomCell = this.grid[target.bottomR][col];
-    if (topCell.type === 'garbage' || bottomCell.type === 'garbage') {
-      return false;
-    }
-    if (
-      topCell.letter === bottomCell.letter &&
-      topCell.colorId === bottomCell.colorId &&
-      topCell.type === bottomCell.type
-    ) {
-      return false;
-    }
-    const locked = this.lockedSwapCols.get(col);
-    if (locked && topCell === locked.topCell && bottomCell === locked.bottomCell) {
-      return false;
-    }
-    return true;
-  }
-
-  /**
-   * Swaps the top two letters in the active piece's current column (costs 1 swap).
-   * Plays an illegal-move buzzer if swaps === 0, the column has fewer than 2 tiles,
-   * or those exact two tiles were already swapped.
-   */
-  swapTopTwo() {
+  flipActivePiece() {
     if (this.state !== 'playing' || !this.activePiece) return false;
-    const col = this.activePiece.x;
-    const target = this.getSwapTargetRows(col);
+    const p = this.activePiece;
+    if (!p.cells || p.cells.length < 2) return false;
 
-    if (this.swaps <= 0 || !target || !this.canSwapColumn(col)) {
-      this.invalidSwapTimer = 0.26;
-      this.invalidSwapCol = col;
-      this._emitInvalidBuzz();
-      return false;
-    }
+    const a = p.cells[0];
+    const b = p.cells[1];
+    [a.letter, b.letter] = [b.letter, a.letter];
+    [a.colorId, b.colorId] = [b.colorId, a.colorId];
+    [a.wildcard, b.wildcard] = [b.wildcard, a.wildcard];
+    [a.cursed, b.cursed] = [b.cursed, a.cursed];
 
-    const { topR, bottomR } = target;
-    const tmp = this.grid[topR][col];
-    this.grid[topR][col] = this.grid[bottomR][col];
-    this.grid[bottomR][col] = tmp;
-    this.swaps--;
-
-    // Lock this swapped pair so nervous double-taps cannot swap them back
-    this.lockedSwapCols.set(col, {
-      topCell: this.grid[topR][col],
-      bottomCell: this.grid[bottomR][col],
-    });
-
-    this._emitSfx('swap');
-    this._spawnSparks((col + 0.5) * TILE, bottomR * TILE, '#5ce1f6', 6);
-
-    // Immediately evaluate word matches triggered by the two swapped tiles
-    // while preserving the active falling piece if a clear/cascade runs
-    this.cascadeChain = 1;
-    this._evaluateAfterChange(new Set([cellKey(topR, col), cellKey(bottomR, col)]));
+    p.flipAnim = 1.0;
+    this._emitSfx('rotate');
     return true;
-  }
-
-  _emitInvalidBuzz() {
-    const now = this.boardTime;
-    // Prune timestamps outside the rolling window
-    while (this.invalidBuzzTimes.length > 0 && now - this.invalidBuzzTimes[0] > INVALID_BUZZ_WINDOW) {
-      this.invalidBuzzTimes.shift();
-    }
-    const last = this.invalidBuzzTimes[this.invalidBuzzTimes.length - 1];
-    if (last !== undefined && now - last < INVALID_BUZZ_COOLDOWN) {
-      return;
-    }
-    if (this.invalidBuzzTimes.length >= INVALID_BUZZ_MAX) {
-      return;
-    }
-    this.invalidBuzzTimes.push(now);
-    this._emitSfx('invalid');
   }
 
   rotate() {
-    // Single-letter 1x1 tiles do not rotate
-    return false;
+    return this.flipActivePiece();
   }
 
   setSoftDrop(active) {
@@ -1811,7 +1747,7 @@ class Board {
       if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
         const placed = {
           letter: cell.letter,
-          colorId: cell.wildcard ? 'WILDCARD' : cell.cursed ? 'CURSED' : p.type,
+          colorId: cell.cursed ? 'CURSED' : (cell.colorId || p.type),
           type: cell.wildcard ? 'wildcard' : 'normal',
           cursed: cell.cursed,
           age: 0,
@@ -1830,10 +1766,7 @@ class Board {
     this._emitSfx('lock');
 
     if (toppedOut) {
-      this.pendingEndOfTurnLock = null;
-      this.state = 'gameover';
-      this._emitSfx('gameover');
-      if (this.callbacks.onGameOver) this.callbacks.onGameOver(this.playerIndex);
+      this._triggerGameOver();
       return;
     }
 
@@ -1928,37 +1861,12 @@ class Board {
     this.wordsCount += result.matchedWords.length;
     if (this.cascadeChain > this.maxChain) this.maxChain = this.cascadeChain;
 
-    let earnedSwaps = 0;
     let leveledUp = false;
     const newLevel = 1 + Math.floor(this.wordsCount / WORDS_PER_LEVEL);
     if (newLevel > this.level) {
       this.level = newLevel;
-      earnedSwaps += 1;
       leveledUp = true;
       this._emitSfx('levelup');
-    }
-
-    for (const m of result.matchedWords) {
-      if (m.length >= 6) earnedSwaps += SWAP_REWARD_6_PLUS;
-      else if (m.length === 5) earnedSwaps += SWAP_REWARD_5;
-      else if (m.length === 4) earnedSwaps += SWAP_REWARD_4;
-
-      if (m.isDiagonal) earnedSwaps += 1;
-      if (m.isBackward) earnedSwaps += 1;
-      if (m.colorMatch) earnedSwaps += 1;
-
-      const clearedCursed = m.cells.some((pos) => this.grid[pos.r][pos.c]?.cursed);
-      if (clearedCursed) earnedSwaps += 1;
-    }
-    if (result.hasCrossword) earnedSwaps += 1;
-    if (this.cascadeChain >= 2) earnedSwaps += 1;
-
-    let swapsBefore = this.swaps;
-    let swapsGained = 0;
-    if (earnedSwaps > 0 && this.swaps < MAX_SWAPS) {
-      swapsBefore = this.swaps;
-      this.swaps = Math.min(MAX_SWAPS, this.swaps + earnedSwaps);
-      swapsGained = this.swaps - swapsBefore;
     }
 
     if (result.earnedWildcard) {
@@ -1983,36 +1891,23 @@ class Board {
       if (this.recentWords.length > 6) this.recentWords.pop();
 
       const avgC = m.cells.reduce((sum, p) => sum + p.c, 0) / m.cells.length;
-      const avgR = m.cells.reduce((sum, p) => sum + p.r, 0) / m.cells.length;
-      const px = (avgC + 0.5) * TILE;
-      const py = Math.max(20, avgR * TILE);
-      if (wi === 0) {
-        anchorX = px;
-        anchorY = py;
-      }
-
+      const minR = m.cells.reduce((best, p) => Math.min(best, p.r), ROWS);
       const multTag = m.totalMult > 1 ? ` x${m.totalMult}` : '';
       const badgeLine = m.badges.length > 0 ? m.badges.slice(0, 2).join(' ') : `+${m.finalScore}`;
       const mainLine = `${m.word} +${m.finalScore}`;
       const subLine = m.badges.length > 0 ? badgeLine : (multTag ? multTag.trim() : '');
       const color = m.length >= 6 ? '#ffd000' : m.colorMatch ? '#5ce1f6' : '#a8ff78';
-      this._addPopup(mainLine, subLine, px, py, color);
-    }
 
-    // Spawn flying star(s) from the match location to the swap meter (no floating swap text!)
-    if (swapsGained > 0) {
-      for (let i = 0; i < swapsGained; i++) {
-        this.swapStars.push({
-          startX: anchorX,
-          startY: anchorY,
-          targetPip: swapsBefore + i,
-          starIndex: i,
-          delay: i * 0.11,
-          age: 0,
-          duration: 0.52,
-          arcLift: 26 + (i % 2) * 10,
-        });
+      const px = (avgC + 0.5) * TILE;
+      const popH = subLine ? 19 : 11;
+      // Spawn cleanly in the row above the highest matched block so the word stays unobstructed
+      const py = Math.max(8, minR * TILE - popH);
+      if (wi === 0) {
+        anchorX = px;
+        anchorY = py;
       }
+
+      this._addPopup(mainLine, subLine, px, py, color);
     }
 
     if (leveledUp) {
@@ -2170,12 +2065,14 @@ class Board {
     if (this.shakeTimer > 0) {
       this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     }
-    if (this.invalidSwapTimer > 0) {
-      this.invalidSwapTimer = Math.max(0, this.invalidSwapTimer - dt);
-      if (this.invalidSwapTimer === 0) this.invalidSwapCol = -1;
-    }
     if (this.queueSlide > 0) {
       this.queueSlide = Math.max(0, this.queueSlide - dt / 0.25);
+    }
+    if (this.activePiece && this.activePiece.flipAnim > 0) {
+      this.activePiece.flipAnim = Math.max(0, this.activePiece.flipAnim - dt / FLIP_ANIM_DURATION);
+    }
+    if (this.activePiece && this.activePiece.wildcardMorph > 0) {
+      this.activePiece.wildcardMorph = Math.max(0, this.activePiece.wildcardMorph - dt / WILDCARD_MORPH_DURATION);
     }
 
     const targetDangerY = this.dangerRow * TILE;
@@ -2225,29 +2122,28 @@ class Board {
       }
     }
 
-    // Update flying swap stars & pip impact flashes
-    for (let i = 0; i < this.swapPipFlashes.length; i++) {
-      if (this.swapPipFlashes[i] > 0) {
-        this.swapPipFlashes[i] = Math.max(0, this.swapPipFlashes[i] - dt);
-      }
-    }
-    for (let i = this.swapStars.length - 1; i >= 0; i--) {
-      const st = this.swapStars[i];
-      if (st.delay > 0) {
-        st.delay = Math.max(0, st.delay - dt);
-        continue;
-      }
-      st.age += dt;
-      if (st.age >= st.duration) {
-        if (st.targetPip >= 0 && st.targetPip < this.swapPipFlashes.length) {
-          this.swapPipFlashes[st.targetPip] = 0.28;
+    if (this.state === 'gameover') {
+      if (!this.gameOverCleared) {
+        this.gameOverClearTimer -= dt;
+        if (this.gameOverClearTimer <= 0) {
+          if (this.gameOverClearSet) {
+            for (const key of this.gameOverClearSet) {
+              const [r, c] = key.split(',').map(Number);
+              const cell = this.grid[r][c];
+              if (!cell) continue;
+              const sparkColor = cell.type === 'garbage' ? '#c2c2be' : '#ffffff';
+              this._spawnSparks((c + 0.5) * TILE, (r + 0.5) * TILE, sparkColor, 4);
+              this.grid[r][c] = null;
+            }
+            this.gameOverClearSet = null;
+          }
+          this.gameOverCleared = true;
+          this.shakeTimer = Math.max(this.shakeTimer, 0.22);
+          this._emitSfx('blast');
         }
-        this._emitSfx('swapStar', { index: st.starIndex });
-        this.swapStars.splice(i, 1);
       }
+      return;
     }
-
-    if (this.state === 'gameover') return;
     this.playTime += dt;
 
     if (this.state === 'clearing') {
@@ -2285,7 +2181,6 @@ class Board {
 
     const gravity = this.getGravitySpeed();
     const activeSoftDrop = this.softDropping;
-    const prevRow = Math.floor(p.y / TILE);
     const floorY = this._findFloorPixelY(p.x, p.y, p.cells);
 
     if (activeSoftDrop && !p.grounded) {
@@ -2317,12 +2212,6 @@ class Board {
     } else {
       p.y = nextY;
       p.grounded = false;
-      if (activeSoftDrop) {
-        const newRow = Math.floor(p.y / TILE);
-        if (newRow > prevRow) {
-          this.score += newRow - prevRow;
-        }
-      }
     }
   }
 }
@@ -2834,7 +2723,7 @@ __exp.SpriteBank = SpriteBank;
 
 };
 __mods["render/renderer.js"] = function (__exp, __req) {
-const { TILE, UI_TILE, COLS, ROWS, BOARD_W, BOARD_H, CANVAS_1P_W, CANVAS_1P_H, CANVAS_2P_W, CANVAS_2P_H, MAX_SWAPS } = __req("config.js");
+const { TILE, UI_TILE, COLS, ROWS, BOARD_W, BOARD_H, CANVAS_1P_W, CANVAS_1P_H, CANVAS_2P_W, CANVAS_2P_H } = __req("config.js");
 const { PIECE_TYPES } = __req("data/tetrominos.js");
 const { LANGUAGES, LANGUAGE_ORDER } = __req("data/languages.js");
 const { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText } = __req("render/sprites.js");
@@ -2938,7 +2827,7 @@ class Renderer {
     ctx.fillRect(x + w - 1, y + h - 2, 1, 2);
   }
 
-  _drawPlayfield(board, bx, by, paused = false) {
+  _drawPlayfield(board, bx, by, paused = false, endLines = null) {
     const ctx = this.ctx;
     const shakeX = !paused && board.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
     const shakeY = !paused && board.shakeTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
@@ -2986,12 +2875,17 @@ class Renderer {
     ctx.rect(ox, oy, BOARD_W, BOARD_H);
     ctx.clip();
 
-    // 0. Middle 1-block-tall DANGER >>> caution line (dimmed when safe, scrolling + yellow<->white boomerang on alert)
-    this._drawDangerLine(board, ox, oy);
+    // 0. Descending 1-block-tall DANGER /// caution line (hidden after Game Over wipe so text sits cleanly in center)
+    if (!(board.state === 'gameover' && board.gameOverCleared)) {
+      this._drawDangerLine(board, ox, oy);
+    }
 
-    const flashPhase = board.state === 'clearing' && Math.floor(this.time * 18) % 2 === 0;
-    const clearSet = board.pendingClear ? board.pendingClear.clearSet : null;
-    const blastSet = board.pendingClear ? board.pendingClear.blastSet : null;
+    const isGameOverFlash = board.state === 'gameover' && !board.gameOverCleared && board.gameOverClearSet;
+    const flashPhase = (board.state === 'clearing' || isGameOverFlash) && Math.floor(this.time * 18) % 2 === 0;
+    const clearSet = isGameOverFlash
+      ? board.gameOverClearSet
+      : (board.pendingClear ? board.pendingClear.clearSet : null);
+    const blastSet = isGameOverFlash ? null : (board.pendingClear ? board.pendingClear.blastSet : null);
 
     // 1. Placed grid blocks (strict 11x11 grid)
     for (let r = 0; r < ROWS; r++) {
@@ -3016,65 +2910,9 @@ class Renderer {
       }
     }
 
-    // 2.5. Vertical top-2 swap brackets in the active piece's column (hidden when swaps === 0)
-    if (board.state === 'playing' && board.activePiece && board.swaps > 0) {
-      const col = board.activePiece.x;
-      const canSwapHere = board.canSwapColumn(col);
-      const isInvalidFlash = board.invalidSwapTimer > 0 && board.invalidSwapCol === col;
-
-      let topR = ROWS;
-      for (let r = 0; r < ROWS; r++) {
-        if (board.grid[r][col] !== null) {
-          topR = r;
-          break;
-        }
-      }
-      // Height >= 2: top 2 tiles; height 1: 1 in air + 1 on tile; height 0: both at bottom (ROWS-2, ROWS-1)
-      const bracketTopR = Math.min(ROWS - 2, topR);
-
-      const bx = ox + col * TILE;
-      const by = oy + bracketTopR * TILE;
-      const bw = TILE;
-      const bh = TILE * 2;
-      // Smooth continuous grayscale bounce between medium grey (#7c7c7c) and white (#ffffff)
-      const wave = 0.5 + 0.5 * Math.sin(this.time * 4.2);
-      const shade = Math.round(124 + wave * (255 - 124));
-      const validColor = `rgb(${shade}, ${shade}, ${shade})`;
-      const colColor = !canSwapHere
-        ? (isInvalidFlash ? '#ff8a96' : '#e03e52')
-        : validColor;
-
-      // Symmetrical 3x3 corner brackets + sideways T shapes (each of the 3 legs is 2px from center)
-      ctx.fillStyle = colColor;
-      // Top-left corner (2px legs)
-      ctx.fillRect(bx, by, 3, 1);
-      ctx.fillRect(bx, by, 1, 3);
-      // Top-right corner (2px legs)
-      ctx.fillRect(bx + bw - 3, by, 3, 1);
-      ctx.fillRect(bx + bw - 1, by, 1, 3);
-      // Bottom-left corner (2px legs)
-      ctx.fillRect(bx, by + bh - 1, 3, 1);
-      ctx.fillRect(bx, by + bh - 3, 1, 3);
-      // Bottom-right corner (2px legs)
-      ctx.fillRect(bx + bw - 3, by + bh - 1, 3, 1);
-      ctx.fillRect(bx + bw - 1, by + bh - 3, 1, 3);
-      // Middle-left sideways T (5px tall x 3px wide -> all 3 legs 2px long)
-      ctx.fillRect(bx, by + TILE - 3, 1, 5);
-      ctx.fillRect(bx, by + TILE - 1, 3, 1);
-      // Middle-right sideways T (5px tall x 3px wide -> all 3 legs 2px long)
-      ctx.fillRect(bx + bw - 1, by + TILE - 3, 1, 5);
-      ctx.fillRect(bx + bw - 3, by + TILE - 1, 3, 1);
-    }
-
-    // 3. Active falling letter block (smooth vertical movement)
+    // 3. Active falling 2-block vertical piece (with 3D Z-axis flip animation into camera)
     if (board.activePiece) {
-      const p = board.activePiece;
-      const py = Math.round(p.y);
-      for (const cell of p.cells) {
-        const colorId = cell.wildcard ? 'WILDCARD' : cell.cursed ? 'CURSED' : p.type;
-        const sprite = this.sprites.getBlockSprite(colorId, cell.letter);
-        ctx.drawImage(sprite, ox + (p.x + cell.dx) * TILE, oy + py + cell.dy * TILE);
-      }
+      this._drawActivePiece(board.activePiece, ox, oy);
     }
 
     // 4. Pixel sparks
@@ -3088,12 +2926,94 @@ class Renderer {
 
     ctx.restore();
 
-    // 5. Dim board on game over
-    if (board.state === 'gameover') {
-      ctx.fillStyle = 'rgba(6, 8, 16, 0.62)';
-      ctx.fillRect(ox, oy, BOARD_W, BOARD_H);
-      drawText(ctx, 'GAME', ox + BOARD_W / 2, oy + 88, '#ff5c6c', 'center', '#000000');
-      drawText(ctx, 'OVER', ox + BOARD_W / 2, oy + 98, '#ff5c6c', 'center', '#000000');
+    // 5. In-playfield Game Over / Victory text (shown cleanly in the middle after all dropped letters are destroyed)
+    if (board.state === 'gameover' && board.gameOverCleared) {
+      const cx = ox + BOARD_W / 2;
+      if (endLines) {
+        drawText(ctx, endLines[0].text, cx, oy + 100, endLines[0].color, 'center', '#000000');
+        drawText(ctx, endLines[1].text, cx, oy + 112, endLines[1].color, 'center', '#000000');
+      } else {
+        drawText(ctx, 'GAME OVER', cx, oy + 78, '#ff5c6c', 'center', '#000000');
+        drawText(ctx, 'ENTER', cx, oy + 102, '#a8ff78', 'center', '#000000');
+        drawText(ctx, 'TO RETRY', cx, oy + 112, '#ffffff', 'center', '#000000');
+        drawText(ctx, 'ESC', cx, oy + 130, '#5ce1f6', 'center', '#000000');
+        drawText(ctx, 'FOR MENU', cx, oy + 140, '#ffffff', 'center', '#000000');
+      }
+    }
+  }
+
+  /**
+   * Draws the active 2-block vertical piece. When flipping (p.flipAnim > 0),
+   * rotates the two letters around the horizontal center axis in Z (front block
+   * swings toward the camera and scales up/brightens; back block swings away
+   * behind it and scales down/darkens).
+   */
+  _drawActivePiece(p, ox, oy) {
+    const ctx = this.ctx;
+    const cellSprite = (cell) => {
+      const colorId = cell.cursed ? 'CURSED' : (cell.colorId || p.type);
+      return this.sprites.getBlockSprite(colorId, cell.letter);
+    };
+
+    const drawMorphGlow = (cell, dx, dy, size) => {
+      if (!cell.wildcard || !p.wildcardMorph || p.wildcardMorph <= 0) return;
+      const m = p.wildcardMorph;
+      // Bright white-gold transformation flash fading out cleanly
+      ctx.fillStyle = `rgba(255, 248, 190, ${(m * 0.65).toFixed(2)})`;
+      ctx.fillRect(dx, dy, size, size);
+      // Expanding golden prize rim around the transformed * cell
+      ctx.strokeStyle = `rgba(255, 224, 64, ${m.toFixed(2)})`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(dx - 0.5, dy - 0.5, size + 1, size + 1);
+    };
+
+    if (!p.flipAnim || p.flipAnim <= 0 || p.cells.length < 2) {
+      const py = Math.round(p.y);
+      for (const cell of p.cells) {
+        const dx = ox + (p.x + cell.dx) * TILE;
+        const dy = oy + py + cell.dy * TILE;
+        ctx.drawImage(cellSprite(cell), dx, dy);
+        drawMorphGlow(cell, dx, dy, TILE);
+      }
+      return;
+    }
+
+    const t = 1 - p.flipAnim;
+    const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const theta = ease * Math.PI;
+    const cx = ox + p.x * TILE + TILE / 2;
+    const cy = oy + p.y + TILE;
+    const r = TILE / 2;
+
+    // cells[0] (new top) orbits behind away from camera; cells[1] (new bottom) orbits forward into camera
+    const items = [
+      { cell: p.cells[0], yOff: r * Math.cos(theta), z: -Math.sin(theta) },
+      { cell: p.cells[1], yOff: -r * Math.cos(theta), z: Math.sin(theta) },
+    ];
+
+    ctx.imageSmoothingEnabled = false;
+    for (const item of items) {
+      const scale = 1 + item.z * 0.3;
+      const size = Math.max(6, Math.round(TILE * scale));
+      const dx = Math.round(cx - size / 2);
+      const dy = Math.round(cy + item.yOff - size / 2);
+
+      // Soft cast shadow behind the front block as it swings out toward the camera
+      if (item.z > 0.05) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${(item.z * 0.42).toFixed(2)})`;
+        ctx.fillRect(dx + 1, dy + 2, size, size);
+      }
+
+      ctx.drawImage(cellSprite(item.cell), dx, dy, size, size);
+      drawMorphGlow(item.cell, dx, dy, size);
+
+      if (item.z < -0.02) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${(-item.z * 0.42).toFixed(2)})`;
+        ctx.fillRect(dx, dy, size, size);
+      } else if (item.z > 0.02) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${(item.z * 0.22).toFixed(2)})`;
+        ctx.fillRect(dx, dy, size, size);
+      }
     }
   }
 
@@ -3186,16 +3106,18 @@ class Renderer {
     const queue = board.nextQueue || [];
     const count = queue.length;
     const accent = label === 'P2' ? '#a8ff78' : '#5ce1f6';
+    const pieceH = TILE * 2;
+    const stripH = pieceH + 8; // 30px tall to fit 2-block vertical pieces cleanly
 
     // Draw tray frame
-    this._drawPanel(x, y, w, 19, '#32416b', '#080c17');
+    this._drawPanel(x, y, w, stripH, '#32416b', '#080c17');
 
-    // Place label on the far side so the next tile sits directly beside the player's playfield
+    // Place label on the far side so the next piece sits directly beside the player's playfield
     if (label) {
       if (align === 'left') {
-        drawText(ctx, label, x + w - 5, y + 6, accent, 'right', '#000000');
+        drawText(ctx, label, x + w - 5, y + Math.floor((stripH - 8) / 2), accent, 'right', '#000000');
       } else {
-        drawText(ctx, label, x + 5, y + 6, accent, 'left', '#000000');
+        drawText(ctx, label, x + 5, y + Math.floor((stripH - 8) / 2), accent, 'left', '#000000');
       }
     }
 
@@ -3211,80 +3133,34 @@ class Renderer {
         : nextX - slotIdx * (TILE + gap)
     );
 
-    // Draw fixed highlight launch-bay frame around slot 0 (next letter to fall)
+    // Draw fixed highlight launch-bay frame around slot 0 (next 2-block piece to fall)
     ctx.fillStyle = accent;
-    ctx.fillRect(nextX - 2, tileY - 2, TILE + 4, TILE + 4);
+    ctx.fillRect(nextX - 2, tileY - 2, TILE + 4, pieceH + 4);
     ctx.fillStyle = '#080c17';
-    ctx.fillRect(nextX - 1, tileY - 1, TILE + 2, TILE + 2);
+    ctx.fillRect(nextX - 1, tileY - 1, TILE + 2, pieceH + 2);
 
-    // Clip sliding tiles inside the tray's tile track so newly entering tiles glide cleanly from the edge
+    // Clip sliding pieces inside the tray track so newly entering pieces glide cleanly from the edge
     const clipLeft = label && align === 'right' ? x + 24 : x + 2;
     const clipRight = label && align === 'left' ? x + w - 24 : x + w - 2;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(clipLeft, y + 1, clipRight - clipLeft, 17);
+    ctx.rect(clipLeft, y + 1, clipRight - clipLeft, stripH - 2);
     ctx.clip();
 
     for (let i = 0; i < count; i++) {
       const piece = queue[i];
-      const cell = piece.cells[0];
-      const colorId = cell.wildcard ? 'WILDCARD' : cell.cursed ? 'CURSED' : piece.type;
-      const sprite = this.sprites.getBlockSprite(colorId, cell.letter);
-
-      // Interpolate smoothly pixel-by-pixel from previous slot (i + 1) to target slot (i)
       const fromX = slotX(i + 1);
       const toX = slotX(i);
       const tx = Math.round(toX + (fromX - toX) * slide);
 
-      ctx.drawImage(sprite, tx, tileY);
+      for (const cell of piece.cells) {
+        const colorId = cell.cursed ? 'CURSED' : (cell.colorId || piece.type);
+        const sprite = this.sprites.getBlockSprite(colorId, cell.letter);
+        ctx.drawImage(sprite, tx + cell.dx * TILE, tileY + cell.dy * TILE);
+      }
     }
 
     ctx.restore();
-  }
-
-  _drawFlyingSwapStars(board, boardOx, boardOy, getPipCenter, accentColor) {
-    if (!board.swapStars || board.swapStars.length === 0) return;
-    const ctx = this.ctx;
-
-    for (const st of board.swapStars) {
-      if (st.delay > 0) continue;
-      const t = Math.min(1, st.age / st.duration);
-      // Smooth ease-in-out curve
-      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-
-      const sx = boardOx + st.startX;
-      const sy = boardOy + st.startY;
-      const target = getPipCenter(st.targetPip);
-      const tx = target.x;
-      const ty = target.y;
-
-      // Quadratic Bezier control point arced nicely above the midpoint
-      const ctrlX = (sx + tx) / 2;
-      const ctrlY = Math.min(sy, ty) - st.arcLift;
-
-      const evalPos = (u) => {
-        const inv = 1 - u;
-        return {
-          x: inv * inv * sx + 2 * inv * u * ctrlX + u * u * tx,
-          y: inv * inv * sy + 2 * inv * u * ctrlY + u * u * ty,
-        };
-      };
-
-      // Subtle trailing sparkle dots behind the flying star
-      for (let k = 2; k >= 1; k--) {
-        const tu = Math.max(0, ease - k * 0.075);
-        const tp = evalPos(tu);
-        ctx.fillStyle = k === 1 ? '#ffe066' : accentColor;
-        ctx.fillRect(Math.round(tp.x), Math.round(tp.y), k === 1 ? 2 : 1, k === 1 ? 2 : 1);
-      }
-
-      const pos = evalPos(ease);
-      const shimmer = Math.floor(this.time * 16 + st.starIndex) % 2 === 0;
-      this.sprites.drawSprite(ctx, 'star', pos.x, pos.y, shimmer ? '#ffd000' : accentColor, {
-        centered: true,
-        shadowColor: '#000000',
-      });
-    }
   }
 
   _drawGarbageMeter(board, x, y, h) {
@@ -3460,8 +3336,8 @@ class Renderer {
         id: 'mode',
         current: menuState.mode,
         options: [
-          { label: '1PLAYER', value: 1 },
-          { label: '2PLAYER VS', value: 2 },
+          { label: '1 PLAYER', value: 1 },
+          { label: '2 PLAYER VS', value: 2 },
         ],
       },
       {
@@ -3598,40 +3474,23 @@ class Renderer {
     drawText(ctx, 'TEXTRIX', lx + 44, 17, '#5ce1f6', 'center', '#000000');
     drawText(ctx, LANGUAGES[meta.lang].name, lx + 44, 29, '#ffe066', 'center', '#000000');
 
-    drawText(ctx, 'LEVEL', lx + 6, 46, '#8fa6db');
-    drawText(ctx, String(board.level), lx + 82, 56, '#ffffff', 'right', '#000000');
+    drawText(ctx, 'LEVEL', lx + 6, 50, '#8fa6db');
+    drawText(ctx, String(board.level), lx + 82, 62, '#ffffff', 'right', '#000000');
 
-    drawText(ctx, 'WORDS', lx + 6, 72, '#8fa6db');
-    drawText(ctx, String(board.wordsCount), lx + 82, 82, '#a8ff78', 'right', '#000000');
+    drawText(ctx, 'WORDS', lx + 6, 82, '#8fa6db');
+    drawText(ctx, String(board.wordsCount), lx + 82, 94, '#a8ff78', 'right', '#000000');
 
-    drawText(ctx, 'CHAIN', lx + 6, 96, '#8fa6db');
-    drawText(ctx, `x${Math.max(1, board.maxChain)}`, lx + 82, 105, '#ffe066', 'right', '#000000');
-
-    // Swap charges gauge (pips light up with a flash as each flying star lands)
-    const pendingStars1P = board.swapStars ? board.swapStars.length : 0;
-    const displayedSwaps1P = Math.max(0, board.swaps - pendingStars1P);
-    drawText(ctx, 'SWAPS', lx + 6, 120, '#5ce1f6');
-    drawText(ctx, String(displayedSwaps1P), lx + 82, 120, displayedSwaps1P > 0 ? '#ffffff' : '#5f7199', 'right', '#000000');
-    for (let s = 0; s < MAX_SWAPS; s++) {
-      const px = lx + 6 + s * 15;
-      const flashing = board.swapPipFlashes && board.swapPipFlashes[s] > 0;
-      const filled = s < displayedSwaps1P;
-      ctx.fillStyle = flashing ? '#ffffff' : (filled ? '#5ce1f6' : '#1b2642');
-      ctx.fillRect(px, 131, 12, 5);
-      if (filled && !flashing) {
-        ctx.fillStyle = '#b5f6ff';
-        ctx.fillRect(px, 131, 12, 1);
-      }
-    }
+    drawText(ctx, 'CHAIN', lx + 6, 114, '#8fa6db');
+    drawText(ctx, `x${Math.max(1, board.maxChain)}`, lx + 82, 126, '#ffe066', 'right', '#000000');
 
     // Slow-time bar when active
     if (board.slowTimeTimer > 0) {
-      drawText(ctx, 'SLOW', lx + 6, 141, '#5ce1f6');
+      drawText(ctx, 'SLOW', lx + 6, 143, '#5ce1f6');
       const ratio = Math.min(1, board.slowTimeTimer / 6.0);
       ctx.fillStyle = '#192642';
-      ctx.fillRect(lx + 40, 143, 42, 4);
+      ctx.fillRect(lx + 40, 145, 42, 4);
       ctx.fillStyle = '#5ce1f6';
-      ctx.fillRect(lx + 40, 143, Math.round(42 * ratio), 4);
+      ctx.fillRect(lx + 40, 145, Math.round(42 * ratio), 4);
     }
 
     // Compact controls reminder
@@ -3648,43 +3507,36 @@ class Renderer {
     // Center 8x20 playfield (88x220 at x=116, y=10)
     this._drawPlayfield(board, boardX, 10, meta.paused);
 
-    // Upcoming letters strip above the right HUD frame (right -> left, leftmost = next to fall)
+    // Upcoming 2-block vertical pieces strip above the right HUD frame (y: 10..40)
     this._drawUpcomingStrip(board, rx, 10, 88);
 
-    // Right HUD panel starts below the upcoming strip (x: 218..306, y: 34..230, h: 196)
-    this._drawPanel(rx, 34, 88, 196);
-    drawText(ctx, 'SCORE', rx + 6, 40, '#8fa6db');
-    drawText(ctx, String(board.score), rx + 82, 50, '#ffe066', 'right', '#000000');
+    // Right HUD panel starts below the 30px upcoming strip (x: 218..306, y: 45..230, h: 185)
+    this._drawPanel(rx, 45, 88, 185);
+    drawText(ctx, 'SCORE', rx + 6, 51, '#8fa6db');
+    drawText(ctx, String(board.score), rx + 82, 61, '#ffe066', 'right', '#000000');
 
-    drawText(ctx, 'BEST', rx + 6, 63, '#8fa6db');
-    drawText(ctx, String(Math.max(meta.highScore, board.score)), rx + 82, 73, '#d2dcf5', 'right', '#000000');
+    drawText(ctx, 'BEST', rx + 6, 74, '#8fa6db');
+    drawText(ctx, String(Math.max(meta.highScore, board.score)), rx + 82, 84, '#d2dcf5', 'right', '#000000');
 
     ctx.fillStyle = '#253154';
-    ctx.fillRect(rx + 5, 85, 78, 1);
+    ctx.fillRect(rx + 5, 96, 78, 1);
 
-    drawText(ctx, 'WORDS LOG', rx + 44, 91, '#5ce1f6', 'center');
+    drawText(ctx, 'WORDS LOG', rx + 44, 102, '#5ce1f6', 'center');
     const maxLog = Math.min(4, board.recentWords.length);
     for (let i = 0; i < maxLog; i++) {
       const rw = board.recentWords[i];
-      const ry = 104 + i * 21;
+      const ry = 114 + i * 20;
       drawText(ctx, rw.word.slice(0, 9), rx + 6, ry, i === 0 ? '#a8ff78' : '#d2dcf5');
       drawText(ctx, `+${rw.score}`, rx + 82, ry + 9, '#ffe066', 'right');
     }
 
     ctx.fillStyle = '#253154';
-    ctx.fillRect(rx + 5, 192, 78, 1);
-    drawText(ctx, 'LONGEST', rx + 44, 199, '#8fa6db', 'center');
-    drawText(ctx, (board.longestWord || '-').slice(0, 9), rx + 44, 212, '#ffd000', 'center');
+    ctx.fillRect(rx + 5, 196, 78, 1);
+    drawText(ctx, 'LONGEST', rx + 44, 202, '#8fa6db', 'center');
+    drawText(ctx, (board.longestWord || '-').slice(0, 9), rx + 44, 214, '#ffd000', 'center');
 
-    // Flying swap stars and floating popups drawn last so nothing ever occludes them
+    // Floating popups drawn last so nothing ever occludes them
     if (!meta.paused) {
-      this._drawFlyingSwapStars(
-        board,
-        boardX,
-        10,
-        (pip) => ({ x: lx + 6 + pip * 15 + 6, y: 133 }),
-        '#5ce1f6'
-      );
       this._drawPopups(board, boardX, 10);
     }
 
@@ -3692,14 +3544,6 @@ class Renderer {
       this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
     } else if (meta.paused) {
       this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'PAUSED', 'P: RESUME', null);
-    } else if (board.state === 'gameover') {
-      this._drawOverlay(
-        CANVAS_1P_W,
-        CANVAS_1P_H,
-        'GAME OVER',
-        `SCORE ${board.score}  WORDS ${board.wordsCount}`,
-        'ENTER:RETRY  ESC:MENU'
-      );
     }
   }
 
@@ -3722,79 +3566,60 @@ class Renderer {
     const p2MeterX = hudX + hudW + 4;
     const p2X = p2MeterX + 8;
 
+    const p1EndLines = versus.winner === null
+      ? null
+      : versus.winner === 0
+        ? [{ text: 'VICTORY', color: '#ffe066' }, { text: '1P WINS', color: '#a8ff78' }]
+        : [{ text: 'GAME OVER', color: '#ff5c6c' }, { text: '1P LOSE', color: '#ffffff' }];
+    const p2EndLines = versus.winner === null
+      ? null
+      : versus.winner === 1
+        ? [{ text: 'VICTORY', color: '#ffe066' }, { text: '2P WINS', color: '#a8ff78' }]
+        : [{ text: 'GAME OVER', color: '#ff5c6c' }, { text: '2P LOSE', color: '#ffffff' }];
+
     // P1 playfield + garbage gauge
-    this._drawPlayfield(boards[0], p1X, 10, meta.paused);
+    this._drawPlayfield(boards[0], p1X, 10, meta.paused, p1EndLines);
     this._drawGarbageMeter(boards[0], p1MeterX, 10, BOARD_H);
 
     // P2 playfield + garbage gauge
-    this._drawPlayfield(boards[1], p2X, 10, meta.paused);
+    this._drawPlayfield(boards[1], p2X, 10, meta.paused, p2EndLines);
     this._drawGarbageMeter(boards[1], p2MeterX, 10, BOARD_H);
 
-    // Upcoming letters strips above the middle HUD frame, each aligned toward its player's playfield
+    // Upcoming 2-block vertical piece strips above the middle HUD frame, each aligned toward its player's playfield
     this._drawUpcomingStrip(boards[0], hudX, 10, hudW, 'P1', 'left');
-    this._drawUpcomingStrip(boards[1], hudX, 31, hudW, 'P2', 'right');
+    this._drawUpcomingStrip(boards[1], hudX, 42, hudW, 'P2', 'right');
 
-    // Center HUD starts below the upcoming strips (y=54..230, h=176)
-    this._drawPanel(hudX, 54, hudW, 176);
-    drawText(ctx, 'TEXTRIX', hudX + 6, 60, '#5ce1f6', 'left', '#000000');
-    drawText(ctx, LANGUAGES[meta.lang].name, hudX + hudW - 6, 60, '#ffe066', 'right', '#000000');
+    // Center HUD starts below the two 30px upcoming strips (y=76..230, h=154)
+    this._drawPanel(hudX, 76, hudW, 154);
+    drawText(ctx, 'TEXTRIX', hudX + 6, 82, '#5ce1f6', 'left', '#000000');
+    drawText(ctx, LANGUAGES[meta.lang].name, hudX + hudW - 6, 82, '#ffe066', 'right', '#000000');
 
     // Wins tally
-    this._drawPanel(hudX + 12, 71, hudW - 24, 16, '#2d3d68', '#0e1528');
-    drawText(ctx, `P1 ${versus.wins[0]} - ${versus.wins[1]} P2`, hudCX, 75, '#ffffff', 'center', '#000000');
+    this._drawPanel(hudX + 12, 93, hudW - 24, 16, '#2d3d68', '#0e1528');
+    drawText(ctx, `P1 ${versus.wins[0]} - ${versus.wins[1]} P2`, hudCX, 97, '#ffffff', 'center', '#000000');
 
-    // P1 vs P2 Scores & Words count
+    // P1 vs P2 Levels, Scores & Words count
     const p1WordsLabel = `${boards[0].wordsCount} ${boards[0].wordsCount === 1 ? 'WORD' : 'WORDS'}`;
     const p2WordsLabel = `${boards[1].wordsCount} ${boards[1].wordsCount === 1 ? 'WORD' : 'WORDS'}`;
 
-    drawText(ctx, 'P1', hudX + 6, 92, '#5ce1f6');
-    drawText(ctx, String(boards[0].score), hudX + 6, 102, '#ffffff', 'left', '#000000');
-    drawText(ctx, p1WordsLabel, hudX + 6, 112, '#96a8cf');
+    drawText(ctx, 'P1', hudX + 6, 114, '#5ce1f6');
+    drawText(ctx, `LV ${boards[0].level}`, hudX + 30, 114, '#ffe066', 'left', '#000000');
+    drawText(ctx, String(boards[0].score), hudX + 6, 124, '#ffffff', 'left', '#000000');
+    drawText(ctx, p1WordsLabel, hudX + 6, 134, '#96a8cf');
 
-    drawText(ctx, 'P2', hudX + hudW - 6, 92, '#a8ff78', 'right');
-    drawText(ctx, String(boards[1].score), hudX + hudW - 6, 102, '#ffffff', 'right', '#000000');
-    drawText(ctx, p2WordsLabel, hudX + hudW - 6, 112, '#96a8cf', 'right');
-
-    // Swaps meters for each player (P1 left cyan, P2 right green)
-    ctx.fillStyle = '#253154';
-    ctx.fillRect(hudX + 5, 122, hudW - 10, 1);
-
-    const p1DisplayedSwaps = Math.max(0, boards[0].swaps - (boards[0].swapStars ? boards[0].swapStars.length : 0));
-    const p2DisplayedSwaps = Math.max(0, boards[1].swaps - (boards[1].swapStars ? boards[1].swapStars.length : 0));
-
-    drawText(ctx, 'SWAPS', hudCX, 127, '#8fa6db', 'center', '#000000');
-    for (let s = 0; s < MAX_SWAPS; s++) {
-      // P1 meter (left -> right)
-      const p1PipX = hudX + 6 + s * 11;
-      const p1Flash = boards[0].swapPipFlashes && boards[0].swapPipFlashes[s] > 0;
-      const p1Filled = s < p1DisplayedSwaps;
-      ctx.fillStyle = p1Flash ? '#ffffff' : (p1Filled ? '#5ce1f6' : '#1b2642');
-      ctx.fillRect(p1PipX, 128, 9, 5);
-      if (p1Filled && !p1Flash) {
-        ctx.fillStyle = '#b5f6ff';
-        ctx.fillRect(p1PipX, 128, 9, 1);
-      }
-
-      // P2 meter (right -> left, mirrored toward P2's board)
-      const p2PipX = hudX + hudW - 6 - 9 - s * 11;
-      const p2Flash = boards[1].swapPipFlashes && boards[1].swapPipFlashes[s] > 0;
-      const p2Filled = s < p2DisplayedSwaps;
-      ctx.fillStyle = p2Flash ? '#ffffff' : (p2Filled ? '#a8ff78' : '#1b2642');
-      ctx.fillRect(p2PipX, 128, 9, 5);
-      if (p2Filled && !p2Flash) {
-        ctx.fillStyle = '#dcffc4';
-        ctx.fillRect(p2PipX, 128, 9, 1);
-      }
-    }
+    drawText(ctx, 'P2', hudX + hudW - 6, 114, '#a8ff78', 'right');
+    drawText(ctx, `LV ${boards[1].level}`, hudX + hudW - 30, 114, '#ffe066', 'right', '#000000');
+    drawText(ctx, String(boards[1].score), hudX + hudW - 6, 124, '#ffffff', 'right', '#000000');
+    drawText(ctx, p2WordsLabel, hudX + hudW - 6, 134, '#96a8cf', 'right');
 
     ctx.fillStyle = '#253154';
-    ctx.fillRect(hudX + 5, 137, hudW - 10, 1);
+    ctx.fillRect(hudX + 5, 145, hudW - 10, 1);
 
     // Recent words side-by-side
-    drawText(ctx, 'P1 WORDS', hudX + 6, 141, '#5ce1f6');
-    drawText(ctx, 'P2 WORDS', hudX + hudW - 6, 141, '#a8ff78', 'right');
+    drawText(ctx, 'P1 WORDS', hudX + 6, 149, '#5ce1f6');
+    drawText(ctx, 'P2 WORDS', hudX + hudW - 6, 149, '#a8ff78', 'right');
     for (let i = 0; i < 3; i++) {
-      const y = 152 + i * 11;
+      const y = 160 + i * 10;
       if (boards[0].recentWords[i]) {
         drawText(ctx, boards[0].recentWords[i].word.slice(0, 9), hudX + 6, y, i === 0 ? '#ffe066' : '#d2dcf5');
       }
@@ -3803,29 +3628,20 @@ class Renderer {
       }
     }
 
-    // Controls legend footer (each player's controls aligned toward their playfield)
+    // Controls legend footer (swaps to rematch/menu prompts when round ends)
     ctx.fillStyle = '#253154';
-    ctx.fillRect(hudX + 5, 192, hudW - 10, 1);
-    drawText(ctx, 'P1: WASD', hudX + 6, 199, '#5ce1f6', 'left');
-    drawText(ctx, 'P2: ←↑↓→', hudX + hudW - 6, 199, '#a8ff78', 'right');
-    drawText(ctx, 'P:PAUSE  M:MUSIC', hudCX, 214, '#6f87c7', 'center');
+    ctx.fillRect(hudX + 5, 194, hudW - 10, 1);
+    if (versus.winner !== null) {
+      drawText(ctx, 'ENTER: REMATCH', hudCX, 200, '#a8ff78', 'center');
+      drawText(ctx, 'ESC: MAIN MENU', hudCX, 214, '#5ce1f6', 'center');
+    } else {
+      drawText(ctx, 'P1: WASD', hudX + 6, 200, '#5ce1f6', 'left');
+      drawText(ctx, 'P2: ←↑↓→', hudX + hudW - 6, 200, '#a8ff78', 'right');
+      drawText(ctx, 'P:PAUSE  M:MUSIC', hudCX, 214, '#6f87c7', 'center');
+    }
 
-    // Flying swap stars and floating popups drawn last so nothing ever occludes them
+    // Floating popups drawn last so nothing ever occludes them
     if (!meta.paused) {
-      this._drawFlyingSwapStars(
-        boards[0],
-        p1X,
-        10,
-        (pip) => ({ x: hudX + 6 + pip * 11 + 4, y: 130 }),
-        '#5ce1f6'
-      );
-      this._drawFlyingSwapStars(
-        boards[1],
-        p2X,
-        10,
-        (pip) => ({ x: hudX + hudW - 6 - 9 - pip * 11 + 4, y: 130 }),
-        '#a8ff78'
-      );
       this._drawPopups(boards[0], p1X, 10);
       this._drawPopups(boards[1], p2X, 10);
     }
@@ -3834,15 +3650,6 @@ class Renderer {
       this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
     } else if (meta.paused) {
       this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'PAUSED', 'P: RESUME', null);
-    } else if (versus.winner !== null) {
-      const title = versus.winner === 0 ? 'PLAYER 1 WINS!' : 'PLAYER 2 WINS!';
-      this._drawOverlay(
-        CANVAS_2P_W,
-        CANVAS_2P_H,
-        title,
-        `P1 ${boards[0].score} VS P2 ${boards[1].score}`,
-        'ENTER:REMATCH ESC:MENU'
-      );
     }
   }
 
@@ -3869,6 +3676,13 @@ class Renderer {
 __exp.Renderer = Renderer;
 
 };
+__mods["data/generated-songs.js"] = function (__exp, __req) {
+// Auto-generated from assets/*.mid by scripts/build-songs.mjs — do not edit manually.
+const GENERATED_SONGS = {"lambada":{"id":"lambada","title":"LAMBADA","baseBpm":118,"stepsPerBeat":4,"loopsBeforeRotate":2,"length":224,"melody":[[0,"A4",6],[6,"G4",2],[8,"F4",2],[10,"E4",2],[12,"D4",3],[16,"D4",2],[18,"F4",2],[20,"E4",2],[22,"D4",2],[24,"C4",2],[26,"D4",2],[28,"A3",2],[30,"G3",2],[32,"A3",13],[48,"A4",6],[54,"G4",2],[56,"F4",2],[58,"E4",2],[60,"D4",3],[64,"D4",2],[66,"F4",2],[68,"E4",2],[70,"D4",2],[72,"C4",2],[74,"D4",2],[76,"A3",2],[78,"G3",2],[80,"A3",14],[96,"A4",1],[97,"G4",2],[100,"G4",2],[102,"F4",1],[103,"Fs4",1],[104,"As3",3],[108,"As3",2],[110,"D4",2],[112,"A4",4],[116,"G4",2],[118,"F4",2],[120,"As3",4],[124,"D4",2],[126,"F4",2],[128,"E4",2],[130,"E4",1],[131,"D4",1],[132,"C4",5],[138,"C4",2],[140,"D4",2],[142,"C4",2],[144,"D4",16],[160,"G4",2],[162,"G4",2],[164,"G4",2],[166,"F4",2],[168,"As3",3],[172,"As3",2],[174,"D4",2],[176,"A4",4],[180,"G4",2],[182,"F4",2],[184,"As3",4],[188,"D4",2],[190,"F4",2],[192,"E4",1],[194,"E4",1],[195,"D4",1],[196,"C4",5],[202,"C4",2],[204,"D4",2],[206,"C4",2],[209,"E4",1],[210,"D4",10]],"chords":[[2,["F3","A3","D4"],1],[6,["F3","A3","D4"],1],[10,["F3","A3","D4"],1],[14,["F3","A3","D4"],1],[18,["F3","As3","D4"],1],[22,["F3","As3"],1],[26,["E3","G3","C4"],1],[30,["E3","C4"],1],[34,["F3","A3","C4"],1],[38,["F3","A3","C4"],1],[42,["F3","A3","C4"],1],[46,["F3","A3","C4"],1],[50,["F3","A3","D4"],1],[54,["F3","A3","D4"],1],[58,["F3","A3","D4"],1],[62,["F3","A3","D4"],1],[66,["F3","As3","D4"],1],[70,["F3","As3"],1],[74,["E3","G3","C4"],1],[78,["E3","C4"],1],[82,["F3","A3","C4"],1],[86,["F3","A3","C4"],1],[90,["F3","A3","C4"],1],[94,["F3","A3","C4"],1],[98,["G3","As3","D4"],1],[102,["G3","As3","D4"],1],[106,["G3","As3","D4"],1],[110,["G3","As3"],1],[114,["G3","As3","D4"],1],[118,["G3","As3","D4"],1],[122,["G3","As3","D4"],1],[126,["G3","As3","D4"],1],[130,["E3","G3","C4"],1],[134,["E3","G3","C4"],1],[138,["E3","G3"],1],[142,["E3","G3"],1],[146,["F3","A3","D4"],1],[150,["F3","A3","D4"],1],[154,["F3","A3","D4"],1],[158,["F3","A3","D4"],1],[162,["G3","As3","D4"],1],[166,["G3","As3","D4"],1],[170,["G3","As3","D4"],1],[174,["G3","As3"],1],[178,["G3","As3","D4"],1],[182,["G3","As3","D4"],1],[186,["G3","As3","D4"],1],[190,["G3","As3","D4"],1],[194,["E3","G3","C4"],1],[198,["E3","G3","C4"],1],[202,["E3","G3"],1],[206,["E3","G3"],1],[210,["F3","A3"],1],[214,["F3","A3","D4"],1],[218,["F3","A3","D4"],1],[222,["F3","A3","D4"],1]],"bass":[[0,"D3",3],[3,"F3",1],[6,"A3",1],[8,"D3",1],[11,"D3",1],[12,"F3",1],[13,"F3",1],[14,"A3",1],[16,"As2",1],[19,"As2",1],[20,"D3",1],[21,"D3",1],[22,"F3",2],[24,"C3",2],[27,"C3",1],[28,"E3",1],[29,"E3",1],[30,"G3",2],[32,"F2",2],[35,"F2",1],[36,"A2",2],[38,"C3",1],[40,"F2",1],[43,"F2",1],[44,"A2",1],[45,"A2",1],[46,"C3",2],[48,"D3",2],[51,"D3",1],[52,"F3",1],[53,"F3",1],[54,"A3",2],[56,"D3",2],[59,"D3",1],[60,"F3",2],[62,"A3",1],[64,"As2",2],[67,"As2",1],[68,"D3",1],[69,"D3",1],[70,"F3",2],[72,"C3",2],[75,"C3",1],[76,"E3",2],[78,"G3",2],[80,"F2",2],[83,"F2",1],[84,"A2",1],[85,"A2",1],[86,"C3",2],[88,"F2",2],[91,"F2",1],[92,"A2",2],[94,"C3",1],[96,"G2",2],[99,"G2",1],[100,"As2",1],[101,"As2",1],[102,"D3",2],[104,"G2",2],[107,"G2",1],[108,"D3",1],[109,"G2",1],[110,"As2",2],[112,"G2",2],[115,"G2",1],[116,"As2",1],[117,"As2",1],[118,"D3",2],[120,"G2",2],[123,"G2",1],[124,"As2",2],[126,"D3",2],[128,"C3",1],[131,"C3",1],[132,"E3",2],[134,"G3",2],[136,"C3",2],[139,"C3",1],[140,"E3",1],[141,"E3",1],[142,"G3",2],[144,"D3",2],[147,"D3",1],[148,"F3",1],[149,"F3",1],[150,"A3",1],[152,"D3",2],[155,"D3",1],[156,"A3",1],[157,"G3",1],[158,"F3",1],[159,"D3",1],[160,"G2",2],[163,"G2",1],[164,"As2",1],[165,"As2",1],[166,"D3",2],[168,"G2",2],[171,"G2",1],[172,"D3",1],[173,"As2",1],[174,"D3",2],[176,"G2",2],[179,"G2",1],[180,"As2",1],[182,"D3",1],[184,"G2",2],[187,"G2",1],[188,"As2",1],[189,"As2",1],[190,"D3",2],[192,"C3",1],[195,"C3",1],[196,"E3",2],[198,"G3",2],[200,"C3",2],[203,"C3",1],[204,"E3",1],[205,"E3",1],[206,"G3",2],[208,"D3",2],[211,"D3",1],[212,"F3",1],[213,"F3",1],[214,"A3",2],[216,"D3",2],[219,"D3",1],[220,"A3",1],[221,"F3",1],[222,"D3",1]],"perc":"b.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bsb.ssr.bs"},"mas-que-nada":{"id":"mas-que-nada","title":"MAS QUE NADA","baseBpm":88,"stepsPerBeat":4,"loopsBeforeRotate":1,"length":320,"melody":[[0,"G4",16],[20,"As4",2],[22,"D5",2],[24,"C5",5],[29,"As4",1],[31,"G4",8],[39,"D4",1],[40,"G4",2],[43,"D4",1],[44,"G4",2],[47,"D4",1],[48,"G4",2],[64,"G4",9],[73,"D5",1],[75,"C5",1],[77,"As4",2],[79,"G4",4],[84,"As4",2],[86,"D5",1],[88,"C5",5],[93,"As4",1],[95,"G4",7],[103,"D4",1],[104,"G4",2],[107,"D4",1],[108,"G4",2],[111,"D4",1],[112,"G4",2],[122,"F4",3],[125,"Ds4",1],[127,"D4",1],[129,"G4",1],[132,"F4",1],[133,"F4",1],[134,"F4",1],[135,"Ds4",1],[136,"F4",1],[137,"F4",1],[138,"F4",1],[139,"Ds4",1],[140,"F4",1],[141,"Ds4",1],[143,"D4",1],[145,"G4",1],[150,"F4",1],[151,"Ds4",1],[152,"F4",1],[154,"F4",1],[155,"Ds4",1],[156,"F4",1],[157,"Ds4",1],[158,"F4",1],[159,"D4",1],[161,"D4",1],[163,"C4",1],[165,"As3",1],[167,"D4",1],[169,"D4",1],[171,"Fs4",1],[173,"Fs4",1],[175,"G4",4],[188,"G4",1],[190,"A4",1],[192,"As4",2],[195,"G4",1],[197,"C5",1],[199,"A4",1],[201,"A4",1],[202,"F4",1],[203,"Ds4",1],[204,"D4",1],[205,"F4",1],[207,"G4",7],[215,"G4",1],[216,"G4",1],[217,"G4",1],[219,"As4",1],[221,"G4",1],[223,"D5",1],[225,"C5",5],[232,"A4",1],[234,"F4",1],[235,"Ds4",1],[236,"D4",1],[237,"F4",1],[239,"G4",6],[250,"F4",3],[253,"Ds4",1],[255,"D4",1],[257,"G4",1],[263,"Ds4",1],[264,"F4",1],[265,"F4",1],[266,"F4",1],[267,"Ds4",1],[268,"F4",1],[269,"F4",1],[270,"F4",1],[271,"Ds4",1],[272,"D4",1],[273,"G4",1],[279,"Ds4",1],[280,"F4",1],[283,"Ds4",1],[284,"F4",2],[287,"Ds4",1],[288,"D4",3],[292,"C4",2],[294,"As3",1],[296,"D4",1],[297,"D4",1],[299,"Fs4",1],[301,"Fs4",1],[303,"G4",5]],"chords":[[0,["A3","As3","D4"],1],[3,["A3","As3","D4"],1],[6,["A3","As3","D4"],1],[10,["A3","As3","D4"],1],[13,["A3","As3","D4"],1],[16,["As3","C4","E4"],1],[17,["G3"],1],[18,["G3"],1],[19,["As3","C4","E4"],1],[20,["G3"],1],[21,["G3"],1],[22,["As3","C4","E4"],1],[23,["G3"],1],[24,["A3","C4","Ds4"],1],[27,["A3","C4","Ds4"],1],[30,["A3","C4","Ds4"],1],[32,["As3","D4"],1],[35,["A3","As3","D4"],1],[38,["A3","As3","D4"],1],[40,["E4"],1],[41,["G3"],1],[42,["G3"],1],[43,["As3","C4","E4"],1],[45,["G3"],1],[46,["As3","C4","E4"],1],[47,["G3"],1],[48,["A3","As3","D4"],1],[51,["A3","As3","D4"],1],[54,["A3","As3","D4"],1],[58,["A3","C4","Ds4"],4],[64,["A3","As3","D4"],1],[67,["A3","As3","D4"],1],[70,["A3","As3","D4"],1],[74,["A3","As3","D4"],1],[77,["A3","As3","D4"],1],[79,["G3"],1],[80,["As3","C4","E4"],1],[81,["G3"],1],[82,["G3"],1],[83,["As3","C4","E4"],1],[85,["G3"],1],[86,["As3","C4","E4"],1],[87,["G3"],1],[88,["Ds4"],1],[91,["A3","C4","Ds4"],1],[94,["A3","Ds4"],1],[96,["A3","As3","D4"],1],[99,["A3","As3","D4"],1],[102,["A3","As3","D4"],1],[105,["G3"],1],[106,["G3"],1],[107,["As3","C4","E4"],1],[108,["G3"],1],[109,["G3"],1],[110,["As3","C4","E4"],1],[111,["G3"],1],[112,["A3","As3","D4"],1],[115,["A3","As3","D4"],1],[117,["D4"],1],[118,["As3"],1],[120,["A3","C4","Ds4"],1],[122,["A3","C4","Ds4"],4],[128,["A3","As3","D4"],1],[130,["A3","As3","D4"],1],[133,["A3","As3","D4"],1],[135,["A3","C4"],1],[137,["A3","C4","Ds4"],1],[139,["A3","C4"],1],[142,["A3","Ds4"],1],[144,["A3","As3","D4"],1],[146,["A3","As3","D4"],1],[149,["A3","As3","D4"],1],[151,["A3","C4","D4"],1],[153,["A3","C4","D4"],1],[155,["A3","D4"],1],[158,["A3","C4","D4"],1],[160,["A3","As3","D4"],1],[162,["A3","As3","D4"],1],[165,["D4"],1],[167,["A3","C4","Ds4"],1],[169,["A3","C4","Ds4"],1],[171,["A3","C4","Ds4"],1],[172,["A3","C4","Ds4"],1],[173,["A3","C4","Ds4"],1],[175,["A3","Ds4"],1],[176,["A3","As3","D4"],1],[177,["A3","As3","D4"],1],[179,["A3","As3","D4"],1],[182,["As3","D4"],1],[184,["A3","As3","D4"],1],[186,["A3","As3","D4"],4],[192,["G3","As3","C4"],1],[194,["G3","As3","C4"],2],[197,["G3","As3","E4"],1],[199,["A3","C4","Ds4"],1],[201,["C4","Ds4"],1],[203,["A3","C4"],1],[206,["A3","C4","Ds4"],1],[208,["A3","As3","D4"],1],[210,["A3","As3","D4"],1],[213,["A3","As3","D4"],1],[215,["A3","As3","D4"],1],[217,["A3","As3","D4"],1],[220,["A3","As3","D4"],1],[222,["A3","As3","D4"],1],[224,["C4","E4"],1],[225,["G3"],1],[226,["As3","C4","E4"],1],[227,["G3"],1],[229,["As3","C4","E4"],1],[230,["G3"],1],[231,["A3","C4","Ds4"],1],[233,["A3","C4","Ds4"],1],[236,["A3","C4","Ds4"],1],[238,["A3","C4","Ds4"],1],[240,["A3","As3","D4"],1],[242,["A3","As3","D4"],1],[245,["A3","As3","D4"],1],[247,["A3","C4","Ds4"],1],[249,["A3","C4","Ds4"],5],[256,["A3","As3","D4"],1],[258,["A3","As3","D4"],1],[261,["A3","As3","D4"],1],[263,["G3","As3","C4"],1],[265,["As3","C4","E4"],1],[266,["G3"],1],[267,["G3"],1],[268,["A3","C4","Ds4"],1],[270,["A3","C4","Ds4"],1],[272,["A3","As3"],1],[274,["A3","As3","D4"],1],[277,["A3","As3","D4"],1],[279,["A3","C4"],1],[281,["A3","C4","Ds4"],1],[284,["A3","C4","Ds4"],1],[286,["A3","C4","Ds4"],1],[288,["A3","As3"],1],[290,["A3","As3","D4"],1],[293,["A3","As3","D4"],1],[295,["A3","C4","Ds4"],1],[297,["A3","C4","Ds4"],1],[299,["A3","C4","Ds4"],1],[302,["A3","Ds4"],1],[304,["A3","As3","D4"],1],[306,["A3","As3","D4"],1],[309,["A3","As3","D4"],1],[312,["A3","C4","Ds4"],1],[314,["A3","C4","Ds4"],4]],"bass":[[0,"G2",1],[3,"G2",1],[4,"D2",4],[8,"G2",1],[11,"G2",1],[12,"D2",4],[16,"C3",1],[19,"C3",1],[20,"G2",4],[24,"D2",1],[27,"D2",1],[28,"A2",4],[32,"G2",1],[35,"G2",1],[36,"D2",4],[40,"C2",1],[43,"C2",1],[44,"G2",4],[48,"G2",1],[51,"G2",1],[52,"D2",4],[56,"D2",1],[59,"D2",1],[60,"A2",4],[64,"G2",1],[67,"G2",1],[68,"D2",4],[72,"G2",1],[75,"G2",1],[76,"D2",4],[80,"C2",1],[83,"C2",1],[84,"G2",4],[88,"D2",1],[91,"D2",1],[92,"A2",4],[96,"G2",1],[99,"G2",1],[100,"D2",4],[104,"C2",1],[107,"C2",1],[108,"G2",3],[112,"G2",1],[115,"G2",1],[116,"D2",3],[120,"D2",2],[123,"D2",1],[124,"A2",3],[128,"G2",2],[131,"G2",1],[132,"D2",2],[135,"D2",1],[136,"D2",2],[139,"D2",1],[140,"A2",2],[143,"A2",1],[144,"G2",2],[147,"G2",1],[148,"D2",2],[151,"D2",1],[152,"D2",1],[155,"D2",1],[156,"A2",2],[159,"A2",1],[160,"G2",2],[163,"G2",1],[164,"D2",2],[167,"D2",1],[168,"D2",1],[171,"D2",1],[172,"A2",2],[175,"A2",1],[176,"G2",2],[179,"G2",1],[180,"D2",2],[183,"D2",1],[184,"G2",2],[187,"G2",1],[188,"D2",2],[191,"D2",1],[192,"C3",2],[195,"C3",1],[196,"G2",2],[199,"G2",1],[200,"D2",2],[203,"D2",1],[204,"A2",2],[207,"A2",1],[208,"G2",2],[211,"G2",1],[212,"D2",2],[215,"D2",1],[216,"G2",2],[219,"G2",1],[220,"D2",3],[223,"D2",1],[224,"C3",2],[227,"C3",1],[228,"G2",2],[231,"G2",1],[232,"D2",2],[235,"D2",1],[236,"A2",2],[239,"A2",1],[240,"G2",2],[243,"G2",1],[244,"D2",2],[247,"D2",1],[248,"D2",2],[251,"D2",1],[252,"A2",2],[255,"A2",1],[256,"G2",2],[259,"G2",1],[260,"D2",2],[263,"D2",1],[264,"D2",1],[267,"D2",1],[268,"A2",2],[271,"A2",1],[272,"G2",1],[275,"G2",1],[276,"D2",2],[279,"D2",1],[280,"D2",1],[283,"D2",1],[284,"A2",2],[287,"A2",1],[288,"G2",1],[291,"G2",1],[292,"D2",2],[295,"D2",1],[296,"D2",1],[299,"D2",1],[300,"A2",2],[303,"A2",1],[304,"G2",2],[307,"G2",1],[308,"D2",2],[311,"D2",1],[312,"D2",2],[315,"D2",1],[316,"A2",2],[319,"A2",1]],"perc":"AsRAARRRBRRABRRsAsRAARRRBRRABRRsAsRAARRRBRRABRRs..s.rrRrrrRr.s.sAsRAARRRBRRABRRsAsRAARRRBRRABRRsAsRAARRRBRRABRRs..s.rrRrrrRr.s.sBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssBssBBsss..s.rrRrrrRr.s.sBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssBssBBsssAssABsRsBsRBBRss"}};
+
+__exp.GENERATED_SONGS = GENERATED_SONGS;
+
+};
 __mods["audio/songs.js"] = function (__exp, __req) {
 /**
  * Chiptune Brazilian popular music soundtrack for Textrix.
@@ -3883,7 +3697,8 @@ __mods["audio/songs.js"] = function (__exp, __req) {
  * Add more Brazilian classics to SONGS to rotate automatically mid-game!
  */
 
-// Full chromatic frequency table (C2..C6) with sharp & flat aliases
+const { GENERATED_SONGS } = __req("data/generated-songs.js");
+// Full chromatic frequency table (C2..B6) with sharp & flat aliases
 const NOTE_FREQ = (() => {
   const names = [
     ['C'], ['Cs', 'Db'], ['D'], ['Ds', 'Eb'], ['E'], ['F'],
@@ -3903,18 +3718,29 @@ const NOTE_FREQ = (() => {
 })();
 
 /**
- * Expands an array of 8th-note bars (each bar summing to 8 steps) of tokens like
- * 'G5:3' or 'R:2' (rest) into a flat step array of { note, len } | null.
+ * Expands an array of bars (each bar summing to 8 steps) of tokens like
+ * 'G5:3', 'R:2' (rest), or '-:4' (tie extending the previous note) into
+ * a flat step array of { note, len } | null.
  */
 function compileMelody(bars) {
   const out = [];
+  let lastNoteIdx = -1;
   for (let b = 0; b < bars.length; b++) {
     let used = 0;
     for (const tok of bars[b]) {
       const [note, lenStr] = tok.split(':');
       const len = Number(lenStr || 1);
-      out.push(note === 'R' ? null : { note, len });
-      for (let k = 1; k < len; k++) out.push(null);
+      if (note === '-' && lastNoteIdx >= 0) {
+        out[lastNoteIdx].len += len;
+        for (let k = 0; k < len; k++) out.push(null);
+      } else if (note === 'R') {
+        lastNoteIdx = -1;
+        for (let k = 0; k < len; k++) out.push(null);
+      } else {
+        lastNoteIdx = out.length;
+        out.push({ note, len });
+        for (let k = 1; k < len; k++) out.push(null);
+      }
       used += len;
     }
     if (used !== 8) {
@@ -3965,6 +3791,7 @@ function compileBossaAccompaniment(chordBars) {
 // --- Song 1: Garota de Ipanema (Tom Jobim, F Major, full 40-bar A-A-B-A form) ---
 
 const CHORD_VOICINGS = {
+  // F Major / Bossa (Garota de Ipanema)
   Fmaj7:  { root: 'F2',  fifth: 'C3',  notes: ['A3', 'C4', 'E4'] },
   G7:     { root: 'G2',  fifth: 'D3',  notes: ['B3', 'D4', 'F4'] },
   Gm7:    { root: 'G2',  fifth: 'D3',  notes: ['Bb3', 'D4', 'F4'] },
@@ -3976,6 +3803,11 @@ const CHORD_VOICINGS = {
   Eb7:    { root: 'Eb2', fifth: 'Bb2', notes: ['G3', 'Db4', 'F4'] },
   Am7:    { root: 'A2',  fifth: 'E3',  notes: ['C4', 'E4', 'G4'] },
   C7:     { root: 'C3',  fifth: 'G2',  notes: ['Bb3', 'D4', 'E4'] },
+  // D Mixolydian / Baião (Magalenha)
+  D:      { root: 'D2',  fifth: 'A2',  notes: ['D3', 'Fs3', 'A3'] },
+  C:      { root: 'C3',  fifth: 'G2',  notes: ['C3', 'E3', 'G3'] },
+  G:      { root: 'G2',  fifth: 'D3',  notes: ['B3', 'D4', 'G4'] },
+  Am:     { root: 'A2',  fifth: 'E3',  notes: ['A3', 'C4', 'E4'] },
 };
 
 const IPANEMA_A_MELODY = [
@@ -4041,7 +3873,196 @@ function buildGarotaDeIpanema() {
     id: 'garota-de-ipanema',
     title: 'GAROTA DE IPANEMA',
     baseBpm: 128,
-    loopsBeforeRotate: 2,
+    stepsPerBeat: 2,
+    loopsBeforeRotate: 1,
+    length: melody.length,
+    melody,
+    chords,
+    bass,
+    perc,
+  };
+}
+
+const PERC_CHAR_DECODE = {
+  s: 's',
+  r: 'r',
+  b: 'b',
+  R: 'rs',
+  B: 'bs',
+  X: 'br',
+  A: 'brs',
+};
+
+/**
+ * Expands a compact MIDI-compiled song from src/data/generated-songs.js
+ * into step-indexed arrays matching the sequencer format.
+ */
+function unpackGeneratedSong(raw) {
+  const melody = new Array(raw.length).fill(null);
+  for (const [step, note, len] of raw.melody) {
+    melody[step] = { note, len };
+  }
+  const chords = new Array(raw.length).fill(null);
+  for (const [step, notes, len] of raw.chords) {
+    chords[step] = { notes, len };
+  }
+  const bass = new Array(raw.length).fill(null);
+  for (const [step, note, len] of raw.bass) {
+    bass[step] = { note, len };
+  }
+  const perc = new Array(raw.length).fill(null);
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw.perc[i];
+    perc[i] = PERC_CHAR_DECODE[ch] || null;
+  }
+  return {
+    id: raw.id,
+    title: raw.title,
+    baseBpm: raw.baseBpm,
+    stepsPerBeat: raw.stepsPerBeat,
+    loopsBeforeRotate: raw.loopsBeforeRotate,
+    length: raw.length,
+    melody,
+    chords,
+    bass,
+    perc,
+  };
+}
+
+// --- Song 2: Lambada / Chorando Se Foi (Kaoma — imported directly from assets/Lambada.mid) ---
+function buildLambada() {
+  return unpackGeneratedSong(GENERATED_SONGS.lambada);
+}
+
+// --- Song 3: Mas Que Nada (Jorge Ben Jor — imported directly from assets/Jorge_Ben_JorMais_Que_Nada.mid) ---
+function buildMasQueNada() {
+  return unpackGeneratedSong(GENERATED_SONGS['mas-que-nada']);
+}
+
+// --- Song 4: Magalenha (Carlinhos Brown / Sérgio Mendes, D Mixolydian, 2/4 @ 106 BPM) ---
+// Transcribed directly from the 1992 vocal/harmony score (8 sixteenth-note steps per 2/4 bar).
+
+const MAGALENHA_A_BARS = [
+  ['D5:4', 'A4:2', 'B4:2'],           // 1: Vem Ma-ga-
+  ['C5:2', 'C5:2', 'B4:2', 'A4:2'],   // 2: -le-nha ro-jão,
+  ['R:4', 'A4:2', 'B4:2'],            // 3: traz a
+  ['C5:2', 'C5:2', 'B4:4'],           // 4: le-nha pro
+  ['A4:2', 'G4:2', 'A4:2', 'B4:2'],   // 5: fo-gão; vem fa-
+  ['C5:2', 'C5:2', 'B4:2', 'B4:2'],   // 6: -zer ar-ma-cã-
+  ['A4:8'],                           // 7: -o (tied)
+  ['-:4', 'R:4'],                     // 8: -o.
+  ['D5:4', 'A4:2', 'B4:2'],           // 9: Ho-je é um
+  ['C5:2', 'C5:2', 'C5:2', 'B4:2'],   // 10: di-a de sol;
+  ['R:4', 'A4:2', 'B4:2'],            // 11: al-e-
+  ['C5:2', 'C5:2', 'B4:4'],           // 12: -grí-a de
+  ['A4:2', 'G4:2', 'A4:2', 'B4:2'],   // 13: co-ió é cur-
+  ['C5:2', 'C5:2', 'B4:2', 'B4:2'],   // 14: -tir o ver-
+  ['A4:8'],                           // 15: -ão.
+  ['R:8'],                            // 16: (break)
+];
+
+const MAGALENHA_HOOK_BARS = [
+  ['D5:4', 'A4:4'],                   // Te, Te
+  ['C5:2', 'C5:2', 'B4:2', 'C5:2'],   // Te Te__ Te
+  ['R:8'],                            // (batucada)
+  ['R:8'],                            // (batucada)
+];
+
+const MAGALENHA_HOOK_TO_B_BARS = [
+  ['D5:4', 'A4:4'],                   // Te, Te
+  ['C5:2', 'C5:2', 'B4:2', 'C5:2'],   // Te Te__ Te
+  ['R:8'],                            // (batucada)
+  ['R:5', 'C5:1', 'B4:1', 'A4:1'],    // (batucada) + Ca-lan-gu-
+];
+
+const MAGALENHA_B_BODY = [
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // lan-go do ca-lan-go da pre-
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // ti-nha, 'To can-tan-do es-sa mu-
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // di-nha pra se-nho-ra se lem-
+  ['C5:2', 'R:3', 'C5:1', 'B4:1', 'A4:1'],                          // bra. Da-que-le
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // tem-po que vi-vi-a la na
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // ro-ça com'ma fi-lha Na ba-
+  ['C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'C5:1', 'B4:1', 'A4:1'], // rri-ga é ou-tra fi-lha pra cri-
+];
+
+const MAGALENHA_MELODY_BARS = [
+  ...MAGALENHA_A_BARS,
+  ...MAGALENHA_HOOK_BARS,
+  ...MAGALENHA_HOOK_TO_B_BARS,
+  ...MAGALENHA_B_BODY,
+  ['A4:3', 'R:2', 'C5:1', 'B4:1', 'A4:1'], // 1st ending: ar, Ca-lan-gu-
+  ...MAGALENHA_B_BODY,
+  ['A4:2', 'R:6'],                         // 2nd ending: ar.
+  ...MAGALENHA_HOOK_BARS,
+  ...MAGALENHA_HOOK_BARS,
+];
+
+const MAGALENHA_CHORD_SPEC = [
+  // A (16 bars): [chord, isBatucadaBreak]
+  ['D', false],  ['C', false],  ['Am', false], ['C', false],
+  ['G', false],  ['C', false],  ['Am', false], ['Am', false],
+  ['D', false],  ['C', false],  ['Am', false], ['C', false],
+  ['G', false],  ['C', false],  ['Am', false], ['Am', true],
+  // Hook 1 (2x4 bars)
+  ['D', false],  ['C', false],  ['D', true],   ['Am', true],
+  ['D', false],  ['C', false],  ['D', true],   ['Am', true],
+  // B pass 1 (8 bars)
+  ['C', false],  ['C', false],  ['C', false],  ['Am', false],
+  ['C', false],  ['C', false],  ['C', false],  ['Am', false],
+  // B pass 2 (8 bars)
+  ['C', false],  ['C', false],  ['C', false],  ['Am', false],
+  ['C', false],  ['C', false],  ['C', false],  ['Am', true],
+  // Hook 2 (2x4 bars)
+  ['D', false],  ['C', false],  ['D', true],   ['Am', true],
+  ['D', false],  ['C', false],  ['D', true],   ['Am', true],
+];
+
+function compileMagalenhaAccompaniment(chordSpec) {
+  const bass = [];
+  const chords = [];
+  const perc = [];
+
+  for (let b = 0; b < chordSpec.length; b++) {
+    const [chordName, isBreak] = chordSpec[b];
+    const { root, fifth, notes } = CHORD_VOICINGS[chordName];
+    const even = b % 2 === 0;
+
+    // Driving Bahian Samba-Reggae / Baião bass (8 sixteenth-note steps per 2/4 bar)
+    bass.push(
+      { note: root, len: 3 }, null, null,
+      { note: fifth, len: 1 },
+      { note: root, len: 2 }, null,
+      { note: fifth, len: 2 }, null
+    );
+
+    // Syncopated chord comping (muted on pure batucada breaks so the drums punch through!)
+    const hitSteps = isBreak ? [] : [0, 3, 6];
+    const barPerc = isBreak
+      ? (even
+        ? ['b', 's', 'r', 'b', 'br', 's', 'r', 'r']
+        : ['b', 'r', 's', 'b', 'br', 'r', 'b', 'rs'])
+      : (even
+        ? ['bs', 's', 'rs', 'bs', 'bs', 'rs', 'rs', 's']
+        : ['bs', 's', 'rs', 's', 'bs', 'rs', 'bs', 'rs']);
+
+    for (let s = 0; s < 8; s++) {
+      chords.push(hitSteps.includes(s) ? { notes, len: 2 } : null);
+      perc.push(barPerc[s]);
+    }
+  }
+
+  return { bass, chords, perc };
+}
+
+function buildMagalenha() {
+  const melody = compileMelody(MAGALENHA_MELODY_BARS);
+  const { bass, chords, perc } = compileMagalenhaAccompaniment(MAGALENHA_CHORD_SPEC);
+  return {
+    id: 'magalenha',
+    title: 'MAGALENHA',
+    baseBpm: 106,
+    stepsPerBeat: 4,
+    loopsBeforeRotate: 1,
     length: melody.length,
     melody,
     chords,
@@ -4052,6 +4073,9 @@ function buildGarotaDeIpanema() {
 
 const SONGS = [
   buildGarotaDeIpanema(),
+  buildLambada(),
+  buildMasQueNada(),
+  buildMagalenha(),
 ];
 
 __exp.NOTE_FREQ = NOTE_FREQ;
@@ -4075,6 +4099,7 @@ class RetroAudio {
     this.musicPlaying = false;
     this.songIndex = 0;
     this.songLoops = 0;
+    this.lockCurrentSong = false;
     this.stepIndex = 0;
     this.stepTimer = null;
     this.tempoBpm = 132;
@@ -4127,13 +4152,36 @@ class RetroAudio {
     this.sfxEnabled = enabled;
   }
 
-  startMusic() {
+  startMusic({ songId = null, lockSong = false, restart = false } = {}) {
     this.unlock();
-    if (!this.musicEnabled || !this.ctx || this.musicPlaying) return;
+    if (!this.musicEnabled || !this.ctx) return;
+    this.lockCurrentSong = Boolean(lockSong);
+    if (songId) {
+      const idx = SONGS.findIndex((s) => s.id === songId);
+      if (idx >= 0 && (idx !== this.songIndex || restart)) {
+        this.songIndex = idx;
+        this.songLoops = 0;
+        this.stepIndex = 0;
+      }
+    } else if (restart) {
+      this.songLoops = 0;
+      this.stepIndex = 0;
+    }
+    if (this.musicPlaying) return;
     this.musicPlaying = true;
-    this.stepIndex = 0;
-    this.songLoops = 0;
     this._scheduleStep();
+  }
+
+  playMenuMusic() {
+    this.setTempo(132);
+    this.startMusic({ songId: 'garota-de-ipanema', lockSong: true, restart: !this.musicPlaying || this.getCurrentSong().id !== 'garota-de-ipanema' });
+  }
+
+  playGameMusic() {
+    const others = SONGS.filter((s) => s.id !== 'garota-de-ipanema');
+    const pool = others.length > 0 ? others : SONGS;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    this.startMusic({ songId: pick.id, lockSong: false, restart: true });
   }
 
   nextSong() {
@@ -4152,12 +4200,18 @@ class RetroAudio {
   }
 
   _playPerc(kind) {
-    if (!this.ctx || !this.musicGain) return;
-    if (kind === 'r') {
-      // Dry woody Bossa rim-click (bandpass noise burst — zero high-pitched chirp)
+    if (!this.ctx || !this.musicGain || !kind) return;
+    if (kind.includes('b')) {
+      // Warm chiptune surdo / tambor bass drum punch
+      this._tone(118, 'triangle', 0.08, 0.24, 0, 46, false, this.musicGain);
+      this._filteredNoise(0.014, 0.03, 'lowpass', 700, 0.8, this.musicGain);
+    }
+    if (kind.includes('r')) {
+      // Dry woody Bossa/Samba rim-click / tamborim (bandpass noise burst — zero high-pitched chirp)
       this._filteredNoise(0.018, 0.055, 'bandpass', 1450, 2.5, this.musicGain);
-    } else if (kind === 's') {
-      // Soft cabasa shaker tick
+    }
+    if (kind.includes('s')) {
+      // Soft cabasa / ganzá shaker tick
       this._filteredNoise(0.016, 0.016, 'highpass', 3600, 0.7, this.musicGain);
     }
   }
@@ -4193,7 +4247,7 @@ class RetroAudio {
     if (!this.musicPlaying || !this.musicEnabled || !this.ctx) return;
     const song = this.getCurrentSong();
     const effectiveBpm = song.baseBpm * this.speedScale;
-    const stepSec = 60 / effectiveBpm / 2; // 8th-note duration in seconds
+    const stepSec = 60 / effectiveBpm / (song.stepsPerBeat || 2);
     const stepMs = stepSec * 1000;
 
     if (this.ctx.state === 'running' && this.musicEnabled) {
@@ -4205,13 +4259,13 @@ class RetroAudio {
 
       // 1. Lead melody (warm mid-register NES/C64 square wave with note-length sustain)
       if (m && NOTE_FREQ[m.note]) {
-        const dur = Math.max(0.09, m.len * stepSec * 0.9);
+        const dur = Math.max(0.055, m.len * stepSec * 0.9);
         this._tone(NOTE_FREQ[m.note], 'square', dur, 0.14, 0, null, m.len >= 2, this.musicGain);
       }
 
-      // 2. Syncopated Bossa chord comping (soft warm triangle triad)
+      // 2. Syncopated Bossa/Samba chord comping (soft warm triangle triad)
       if (ch && ch.notes) {
-        const dur = Math.max(0.08, ch.len * stepSec * 0.65);
+        const dur = Math.max(0.05, ch.len * stepSec * 0.65);
         for (let i = 0; i < ch.notes.length; i++) {
           const freq = NOTE_FREQ[ch.notes[i]];
           if (freq) {
@@ -4236,7 +4290,7 @@ class RetroAudio {
     if (this.stepIndex >= song.length) {
       this.stepIndex = 0;
       this.songLoops++;
-      if (SONGS.length > 1 && this.songLoops >= (song.loopsBeforeRotate || 2)) {
+      if (!this.lockCurrentSong && SONGS.length > 1 && this.songLoops >= (song.loopsBeforeRotate || 2)) {
         this.songIndex = (this.songIndex + 1) % SONGS.length;
         this.songLoops = 0;
       }
@@ -4331,19 +4385,6 @@ class RetroAudio {
       case 'lock':
         this._tone(130, 'triangle', 0.05, 0.12, 0, 82);
         break;
-      case 'swap':
-        this._tone(360, 'square', 0.055, 0.18, 0, 560);
-        this._tone(540, 'square', 0.065, 0.18, 0.045, 740);
-        break;
-      case 'swapStar': {
-        // Distinct crystalline star-collect chime when a swap star reaches the meter
-        const idx = Math.min(4, extra.index || 0);
-        const shift = Math.pow(1.12, idx);
-        this._tone(988 * shift, 'triangle', 0.08, 0.24, 0, null, false);
-        this._tone(1480 * shift, 'sine', 0.13, 0.22, 0.04, null, false);
-        this._tone(1976 * shift, 'triangle', 0.11, 0.14, 0.075, null, false);
-        break;
-      }
       case 'invalid':
         // Distinct retro double-buzz ("uh-uh" / illegal move) with sustained detuned square waves
         this._tone(210, 'square', 0.075, 0.32, 0, null, true);
@@ -4367,6 +4408,13 @@ class RetroAudio {
       case 'blast':
         this._noise(0.22, 0.26);
         this._tone(180, 'sawtooth', 0.2, 0.22, 0, 55);
+        break;
+      case 'wildcard':
+        // Bright golden prize chime when a spawning letter surprises into *
+        [659, 784, 988, 1318].forEach((f, i) => {
+          this._tone(f, 'triangle', 0.11, 0.24, i * 0.045);
+          this._tone(f, 'square', 0.06, 0.08, i * 0.045);
+        });
         break;
       case 'curse':
         this._tone(310, 'sawtooth', 0.12, 0.2, 0, 175);
@@ -4440,73 +4488,6 @@ class RetroAudio {
 __exp.RetroAudio = RetroAudio;
 
 };
-__mods["debug/panel.js"] = function (__exp, __req) {
-/**
- * Left-sidebar Debug HUD panel compiled ONLY into debug builds (`npm run build:debug`).
- * Stripped completely from release builds via `#if DEBUG` conditional compilation.
- */
-class DebugPanel {
-  constructor() {
-    this.root = document.getElementById('debug-panel');
-    this.metricsEl = document.getElementById('debug-metrics');
-    this._lastKey = '';
-  }
-
-  getReservedWidth() {
-    if (!this.root) return 0;
-    return (this.root.offsetWidth || 184) + 20;
-  }
-
-  update(app) {
-    if (!this.metricsEl) return;
-
-    let rows;
-    const songTitle = app.audio && app.audio.getCurrentSong ? app.audio.getCurrentSong().title : '-';
-    if (app.screen !== 'playing' || !app.boards || app.boards.length === 0) {
-      rows = [
-        ['STATE', 'MENU'],
-        ['LETTERS FELL', '0'],
-        ['SONG', songTitle],
-      ];
-    } else if (app.boards.length === 1) {
-      const b = app.boards[0];
-      rows = [
-        ['LETTERS FELL', String(b.lettersFallen)],
-        ['DANGER ROW', String(b.dangerRow)],
-        ['SPEED', `${b.getGravitySpeed().toFixed(1)} px/s`],
-        ['SONG', songTitle],
-      ];
-    } else {
-      const b1 = app.boards[0];
-      const b2 = app.boards[1];
-      rows = [
-        ['P1 FELL', String(b1.lettersFallen)],
-        ['P1 DANGER', `R${b1.dangerRow}`],
-        ['P2 FELL', String(b2.lettersFallen)],
-        ['P2 DANGER', `R${b2.dangerRow}`],
-        ['SONG', songTitle],
-      ];
-    }
-
-    const key = rows.map(([k, v]) => `${k}=${v}`).join('|');
-    if (key === this._lastKey) return;
-    this._lastKey = key;
-
-    this.metricsEl.textContent = '';
-    for (const [label, value] of rows) {
-      const dt = document.createElement('dt');
-      dt.textContent = label;
-      const dd = document.createElement('dd');
-      dd.textContent = value;
-      this.metricsEl.appendChild(dt);
-      this.metricsEl.appendChild(dd);
-    }
-  }
-}
-
-__exp.DebugPanel = DebugPanel;
-
-};
 __mods["main.js"] = function (__exp, __req) {
 const { CANVAS_1P_W, CANVAS_1P_H, CANVAS_2P_W, CANVAS_2P_H, DAS_DELAY, ARR_INTERVAL, STORAGE_KEY } = __req("config.js");
 const { LANGUAGES, LANGUAGE_ORDER } = __req("data/languages.js");
@@ -4515,7 +4496,6 @@ const { Board } = __req("engine/board.js");
 const { VersusManager } = __req("engine/versus.js");
 const { Renderer } = __req("render/renderer.js");
 const { RetroAudio } = __req("audio/synth.js");
-const { DebugPanel } = __req("debug/panel.js");
 function loadHighScore(lang) {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -4609,7 +4589,6 @@ class TextrixApp {
     this.renderer = new Renderer(this.canvas);
     this.audio = new RetroAudio();
     this.versus = new VersusManager();
-    this.debugPanel = new DebugPanel();
 
     this.screen = 'menu'; // 'menu' | 'playing'
     this.paused = false;
@@ -4655,7 +4634,6 @@ class TextrixApp {
 
     let padX = 24;
     const padY = 24;
-    padX += this.debugPanel ? this.debugPanel.getReservedWidth() : 0;
     const availW = Math.max(lw, window.innerWidth - padX);
     const availH = Math.max(lh, window.innerHeight - padY);
 
@@ -4701,6 +4679,10 @@ class TextrixApp {
           onGameOver: (loserIdx) => {
             if (this.menuState.mode === 2) {
               this.versus.handleGameOver(loserIdx);
+              const winnerIdx = this.versus.winner;
+              if (winnerIdx !== null && this.boards[winnerIdx]) {
+                this.boards[winnerIdx].endRoundWipe();
+              }
               this.audio.stopMusic();
               this._announce(`Player ${this.versus.winner + 1} wins!`);
             } else {
@@ -4723,7 +4705,7 @@ class TextrixApp {
       this._resizeCanvas();
 
       if (this.menuState.music && this.audio.musicEnabled) {
-        this.audio.startMusic();
+        this.audio.playGameMusic();
       } else {
         this.audio.stopMusic();
       }
@@ -4740,7 +4722,11 @@ class TextrixApp {
     this.paused = false;
     this.autoPaused = false;
     this.confirmQuit = false;
-    this.audio.stopMusic();
+    if (this.menuState.music && this.audio.musicEnabled) {
+      this.audio.playMenuMusic();
+    } else {
+      this.audio.stopMusic();
+    }
     this.inputs[0].reset();
     this.inputs[1].reset();
     this.menuState.highScore = loadHighScore(this.menuState.lang);
@@ -4771,6 +4757,10 @@ class TextrixApp {
 
   _setAutoPaused(shouldPause) {
     if (shouldPause) {
+      if (this.screen === 'menu') {
+        this.audio.stopMusic();
+        return;
+      }
       if (this.screen !== 'playing' || this.paused || this.autoPaused || this._isRoundEnded()) return;
       this.autoPaused = true;
       this.audio.stopMusic();
@@ -4778,6 +4768,12 @@ class TextrixApp {
       this.inputs[1].reset();
       this._render(0);
     } else {
+      if (this.screen === 'menu') {
+        if (this.menuState.music && this.audio.musicEnabled) {
+          this.audio.playMenuMusic();
+        }
+        return;
+      }
       if (!this.autoPaused) return;
       this.autoPaused = false;
       this.lastTimestamp = performance.now();
@@ -4794,8 +4790,12 @@ class TextrixApp {
     const next = !this.audio.musicEnabled;
     this.audio.setMusicEnabled(next);
     this.menuState.music = next;
-    if (next && this.screen === 'playing' && !this.paused && !this.autoPaused && !this._isRoundEnded()) {
-      this.audio.startMusic();
+    if (next) {
+      if (this.screen === 'menu') {
+        this.audio.playMenuMusic();
+      } else if (this.screen === 'playing' && !this.paused && !this.autoPaused && !this._isRoundEnded()) {
+        this.audio.startMusic();
+      }
     }
   }
 
@@ -4881,6 +4881,9 @@ class TextrixApp {
     }
 
     if (this.screen === 'menu') {
+      if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
+        this.audio.playMenuMusic();
+      }
       if (code === 'ArrowUp') {
         this.menuState.cursor = (this.menuState.cursor + 2) % 3;
         this.audio.playSfx('menuMove');
@@ -4959,7 +4962,7 @@ class TextrixApp {
       if (code === 'ArrowLeft') inp.pressDir(-1, b);
       else if (code === 'ArrowRight') inp.pressDir(1, b);
       else if (code === 'ArrowDown') inp.downHeld = true;
-      else if (code === 'ArrowUp') b.swapTopTwo();
+      else if (code === 'ArrowUp') b.flipActivePiece();
     } else {
       // 2P simultaneous controls
       const b1 = this.boards[0];
@@ -4967,17 +4970,17 @@ class TextrixApp {
       const i1 = this.inputs[0];
       const i2 = this.inputs[1];
 
-      // Player 1: A/D move, S soft drop, W swap top 2
+      // Player 1: A/D move, S soft drop, W flip 2-block piece
       if (code === 'KeyA') i1.pressDir(-1, b1);
       else if (code === 'KeyD') i1.pressDir(1, b1);
       else if (code === 'KeyS') i1.downHeld = true;
-      else if (code === 'KeyW') b1.swapTopTwo();
+      else if (code === 'KeyW') b1.flipActivePiece();
 
-      // Player 2: Arrow keys (Up = swap top 2)
+      // Player 2: Arrow keys (Up = flip 2-block piece)
       if (code === 'ArrowLeft') i2.pressDir(-1, b2);
       else if (code === 'ArrowRight') i2.pressDir(1, b2);
       else if (code === 'ArrowDown') i2.downHeld = true;
-      else if (code === 'ArrowUp') b2.swapTopTwo();
+      else if (code === 'ArrowUp') b2.flipActivePiece();
     }
   }
 
@@ -5005,6 +5008,9 @@ class TextrixApp {
   _handleCanvasClick(e) {
     this.audio.unlock();
     if (this.screen !== 'menu') return;
+    if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
+      this.audio.playMenuMusic();
+    }
     const rect = this.canvas.getBoundingClientRect();
     const lx = ((e.clientX - rect.left) / rect.width) * this.canvas.width;
     const ly = ((e.clientY - rect.top) / rect.height) * this.canvas.height;
@@ -5037,7 +5043,7 @@ class TextrixApp {
       const left = pad.buttons[14]?.pressed || (pad.axes[0] || 0) < -0.5;
       const right = pad.buttons[15]?.pressed || (pad.axes[0] || 0) > 0.5;
       const down = pad.buttons[13]?.pressed || (pad.axes[1] || 0) > 0.5;
-      const swapBtn = pad.buttons[0]?.pressed || pad.buttons[12]?.pressed;
+      const flipBtn = pad.buttons[0]?.pressed || pad.buttons[12]?.pressed;
 
       if (left && !prev[0]) inp.pressDir(-1, b);
       else if (!left && prev[0]) inp.releaseDir(-1);
@@ -5047,9 +5053,9 @@ class TextrixApp {
 
       inp.downHeld = Boolean(down);
 
-      if (swapBtn && !prev[2]) b.swapTopTwo();
+      if (flipBtn && !prev[2]) b.flipActivePiece();
 
-      this.prevPadButtons[p] = [left, right, swapBtn];
+      this.prevPadButtons[p] = [left, right, flipBtn];
     }
   }
 
@@ -5109,7 +5115,14 @@ class TextrixApp {
 
     if (this.menuState.mode === 2) {
       this.versus.update(dt);
-      if (this.versus.winner !== null) return;
+      if (this.versus.winner !== null) {
+        for (let i = 0; i < this.boards.length; i++) {
+          if (this.boards[i].state === 'gameover') {
+            this.boards[i].update(dt);
+          }
+        }
+        return;
+      }
     }
 
     let maxSpeed = 15;
@@ -5142,9 +5155,6 @@ class TextrixApp {
       this.renderer.render1P(dt, this.boards[0], meta);
     } else {
       this.renderer.render2P(dt, this.boards, this.versus, meta);
-    }
-    if (this.debugPanel) {
-      this.debugPanel.update(this);
     }
   }
 }

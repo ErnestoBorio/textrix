@@ -10,7 +10,7 @@ export const BOARD_H = ROWS * TILE; // 220 px
 export const MIN_WORD_LEN = 3;
 export const MAX_WORD_LEN = 9;
 export const START_MAX_HEIGHT = 2;          // Pre-populate bottom of board up to 2 rows tall
-export const DANGER_START_ROW = 3;          // Danger bar starts on row 3 (3 rows below top)
+export const DANGER_START_ROW = 1;          // Danger bar starts on row 1 (extra room for 2-block vertical pieces)
 export const DANGER_MAX_ROW = 11;           // Lowest row the danger bar can descend to (leaves 9 playable rows)
 export const DANGER_DROP_EVERY_LETTERS = 30; // Descends by 1 row every 30 fallen letters
 export const DANGER_ALERT_ROWS = 3;         // Alert activates when tallest column reaches 3 rows below danger bar
@@ -40,9 +40,16 @@ export const ARR_INTERVAL = 0.048;          // Auto Repeat Rate (horizontal hold
 // State animation durations
 export const CLEAR_FLASH_DURATION = 0.48;   // Highlight matched words
 export const CASCADE_FALL_SPEED = 240;      // Column gravity drop speed (px/s)
+export const FLIP_ANIM_DURATION = 0.18;     // 3D Z-axis flip animation duration when pressing Up (s)
+export const WILDCARD_MORPH_DURATION = 0.42; // Golden flash when a spawning letter turns into * (s)
 export const POPUP_DURATION = 2.35;         // Floating word/score popup lifetime
 export const SLOW_TIME_DURATION = 6.0;      // 6+ letter word slow-gravity bonus (s)
 export const SLOW_TIME_FACTOR = 0.48;       // Half-speed gravity during slow-time
+
+// Rare surprise wildcard (*) prize tuning (never shown in queue; morphs on spawn)
+export const WILDCARD_PRIZE_CHANCE = 0.04;     // 4% chance per eligible piece after cooldown (~1 every ~35 pieces)
+export const WILDCARD_MIN_PIECES = 6;          // Earliest piece count eligible for a random prize wildcard
+export const WILDCARD_COOLDOWN_PIECES = 12;    // Minimum pieces between random prize wildcards
 
 // Scoring constants
 export const WORD_LENGTH_MULT = {
@@ -60,16 +67,6 @@ export const MULT_DIAGONAL = 2;             // Diagonal word bonus (harder than 
 export const MULT_BACKWARD = 2;             // Backwards word bonus (R->L or B->T)
 export const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)
 export const WORDS_PER_LEVEL = 8;           // Words matched per level-up
-
-// Column top-2 swap charges
-export const START_SWAPS = 2;
-export const MAX_SWAPS = 5;
-export const SWAP_REWARD_4 = 1;
-export const SWAP_REWARD_5 = 2;
-export const SWAP_REWARD_6_PLUS = MAX_SWAPS;
-export const INVALID_BUZZ_COOLDOWN = 0.28;  // Minimum gap between invalid-move buzzes (s)
-export const INVALID_BUZZ_WINDOW = 3.0;     // Rolling window for invalid-move buzz limit (s)
-export const INVALID_BUZZ_MAX = 2;          // Max invalid-move buzzes allowed per window
 
 // Block aging lifecycle
 export const TILE_AGE_ROTTEN = 40;          // Turns until a placed letter becomes half-rotten (still usable)

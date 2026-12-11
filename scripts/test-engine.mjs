@@ -48,14 +48,18 @@ async function run() {
   assert.equal(LANGUAGES.es.rareLetters.includes('W'), false, 'W excluded from Spanish rare letters');
   console.log('PASS: Dictionary decompression & EN/ES rules');
 
-  // 2. Single-letter falling pieces, upcoming queue & starting rows up to 2 lines tall
+  // 2. Vertical 2-block falling pieces, upcoming queue & starting rows up to 2 lines tall
   {
     const board = new Board(0, LANGUAGES.en, en.words);
-    assert.equal(board.activePiece.cells.length, 1, 'Falling piece is always 1 letter');
-    assert.equal(board.nextQueue.length, 5, 'Upcoming queue holds 5 letters');
-    const expectedNextLetter = board.nextQueue[0].cells[0].letter;
+    assert.equal(board.activePiece.cells.length, 2, 'Falling piece is 2 vertical blocks');
+    assert.equal(board.activePiece.cells[0].dy, 0, 'Top block at dy=0');
+    assert.equal(board.activePiece.cells[1].dy, 1, 'Bottom block at dy=1');
+    assert.equal(board.nextQueue.length, 5, 'Upcoming queue holds 5 pieces');
+    const expectedTop = board.nextQueue[0].cells[0].letter;
+    const expectedBottom = board.nextQueue[0].cells[1].letter;
     board._spawnPiece();
-    assert.equal(board.activePiece.cells[0].letter, expectedNextLetter, 'Rightmost queued letter spawns next');
+    assert.equal(board.activePiece.cells[0].letter, expectedTop, 'Queued top letter spawns next');
+    assert.equal(board.activePiece.cells[1].letter, expectedBottom, 'Queued bottom letter spawns next');
     assert.equal(board.nextQueue.length, 5, 'Queue stays refilled after spawn');
 
     let populatedBottom = 0;
@@ -82,9 +86,9 @@ async function run() {
     const startY = board.activePiece.y;
     board.update(0.1);
     const moved = board.activePiece.y - startY;
-    assert.ok(moved > 0 && moved < TILE, `Single letter moves smoothly (${moved.toFixed(2)}px < ${TILE}px)`);
+    assert.ok(moved > 0 && moved < TILE, `2-block piece moves smoothly (${moved.toFixed(2)}px < ${TILE}px)`);
   }
-  console.log('PASS: Single-letter falling pieces & starting 2-row board population');
+  console.log('PASS: Vertical 2-block falling pieces & starting 2-row board population');
 
   // 3. Full Tetris row does NOT clear when no word is formed (8-wide playfield)
   {
@@ -194,7 +198,7 @@ async function run() {
     assert.equal(b2.pendingGarbage, 1, 'Remaining attack row sent to opponent');
     assert.equal(b2.bag.pendingCursePieces, 2, 'Rare-letter curses queued for opponent');
     const cursedPiece = b2.bag.nextPiece();
-    assert.equal(cursedPiece.cells.length, 1);
+    assert.equal(cursedPiece.cells.length, 2, 'Cursed piece is also 2 vertical blocks');
     assert.equal(cursedPiece.isCursed, true);
   }
   console.log('PASS: 2P Versus cursed letter rows, rare-letter curse & counter-cancel');
@@ -269,99 +273,38 @@ async function run() {
   }
   console.log('PASS: All 8 directions (orthogonal + diagonal, forward & backward) + palindromes');
 
-  // 9. Vertical top-2 column swap (valid swap, word match on swap, illegal 1-tile / 0-swap buzzer, swap rewards)
+  // 9. Vertical 2-block piece flip with Up (3D Z-axis flip animation & no column swaps)
   {
     const sfxLog = [];
     const board = new Board(0, LANGUAGES.en, en.words, { onSfx: (name) => sfxLog.push(name) });
-    assert.equal(board.swaps, 2, 'Starts with 2 swaps');
+    assert.equal(board.swaps, undefined, 'Column swap charges removed in 2piece mode');
 
+    board.activePiece.cells[0] = { dx: 0, dy: 0, letter: 'C', colorId: 'I', wildcard: false, cursed: false };
+    board.activePiece.cells[1] = { dx: 0, dy: 1, letter: 'A', colorId: 'Z', wildcard: false, cursed: false };
+    assert.equal(board.flipActivePiece(), true, 'Up flips the two stacked letters');
+    assert.equal(board.activePiece.cells[0].letter, 'A', 'Bottom letter moved to top');
+    assert.equal(board.activePiece.cells[0].colorId, 'Z', 'Bottom color moved to top');
+    assert.equal(board.activePiece.cells[1].letter, 'C', 'Top letter moved to bottom');
+    assert.equal(board.activePiece.cells[1].colorId, 'I', 'Top color moved to bottom');
+    assert.equal(board.activePiece.flipAnim, 1.0, 'Triggers 3D Z-axis flip animation');
+    assert.equal(sfxLog[sfxLog.length - 1], 'rotate', 'Flip triggers rotate SFX');
+
+    board.update(0.1);
+    assert.ok(board.activePiece.flipAnim > 0 && board.activePiece.flipAnim < 1, 'Flip animation progresses smoothly');
+    board.update(0.2);
+    assert.equal(board.activePiece.flipAnim, 0, 'Flip animation finishes cleanly');
+
+    // Flipping + locking places both blocks with their swapped letters & colors
     board.grid = emptyGrid();
-    // Column 0 has only 1 tile -> illegal swap!
-    board.grid[19][0] = makeCell('A', 'I');
-    board.activePiece.x = 0;
-    assert.equal(board.swapTopTwo(), false, 'Cannot swap 1-tile column');
-    assert.equal(board.swaps, 2, 'Swaps unchanged on illegal move');
-    assert.equal(sfxLog[sfxLog.length - 1], 'invalid', 'Illegal swap triggers invalid SFX');
-
-    // Column 2 has 2 tiles: 'A' over 'C' beside 'T' at (19,3) & 'S' at (19,4)?
-    // Put 'C' at (19,1), 'T' at (19,3), and in col 2 put 'A' at (18,2) over 'Z' at (19,2) -> swapping col 2 puts 'A' at (19,2) forming CAT!
-    board.grid[19][1] = makeCell('C', 'I');
-    board.grid[18][2] = makeCell('A', 'O');
-    board.grid[19][2] = makeCell('Z', 'S');
-    board.grid[19][3] = makeCell('T', 'Z');
-    board.activePiece.x = 2;
-    const fallingBefore = board.activePiece.cells[0].letter;
-
-    assert.equal(board.swapTopTwo(), true, 'Swaps top 2 tiles in column 2');
-    assert.equal(board.state, 'clearing', 'Swap immediately triggers CAT word match');
+    board.grid[19][3] = makeCell('T', 'O');
+    board.activePiece.x = 3;
+    board.activePiece.y = 17 * TILE;
+    board.flipActivePiece(); // back to C (top, row 17) over A (bottom, row 18) over T (row 19) -> vertical CAT!
+    board._lockActivePiece();
+    assert.equal(board.state, 'clearing', 'Vertical 2-block piece completes CAT on lock');
     assert.equal(board.recentWords[0].word, 'CAT');
-    assert.equal(board.swaps, 1, 'Consumed 1 swap');
-    assert.ok(sfxLog.includes('swap'), 'Valid swap triggers swap SFX');
-
-    // Finish clearing + cascade -> active falling piece must still be intact!
-    for (let t = 0; t < 40; t++) board.update(0.05);
-    assert.equal(board.state, 'playing');
-    assert.equal(board.activePiece.cells[0].letter, fallingBefore, 'Falling piece preserved after mid-air swap match');
-
-    // Double-tapping swap on the exact same pair must be rejected (cannot swap back!)
-    board.swaps = 2;
-    board.grid = emptyGrid();
-    board.grid[18][5] = makeCell('Q', 'I');
-    board.grid[19][5] = makeCell('X', 'O');
-    board.activePiece.x = 5;
-    assert.equal(board.canSwapColumn(5), true);
-    assert.equal(board.swapTopTwo(), true, 'First swap succeeds');
-    assert.equal(board.swaps, 1);
-    assert.equal(board.canSwapColumn(5), false, 'Already-swapped pair is now locked');
-    assert.equal(board.swapTopTwo(), false, 'Second tap cannot swap them back');
-    assert.equal(board.swaps, 1, 'Second tap did not waste a swap');
-    assert.equal(sfxLog[sfxLog.length - 1], 'invalid', 'Second tap plays invalid buzzer');
-    // Spamming illegal swap must be rate-limited (max 2 buzzes per 3s window)
-    const buzzCountBefore = sfxLog.filter((s) => s === 'invalid').length;
-    for (let i = 0; i < 6; i++) {
-      board.update(0.35);
-      board.swapTopTwo();
-    }
-    const buzzCountAfter = sfxLog.filter((s) => s === 'invalid').length;
-    assert.ok(buzzCountAfter - buzzCountBefore <= 2, 'Rapid illegal-move buzzes are rate-limited');
-    // Moving horizontally resets allowed buzz count
-    board.moveHorizontal(-1);
-    board.swapTopTwo();
-    assert.equal(sfxLog.filter((s) => s === 'invalid').length, buzzCountAfter + 1, 'Horizontal move resets buzz limit');
-
-    // Dropping a new tile on top unlocks column 5 again
-    board.grid[17][5] = makeCell('Z', 'S');
-    assert.equal(board.canSwapColumn(5), true, 'New tile on top unlocks column swap');
-
-    // Two equal letters of the same color cannot be swapped (different color IS allowed!)
-    board.swaps = 2;
-    board.grid = emptyGrid();
-    board.grid[18][6] = makeCell('E', 'I');
-    board.grid[19][6] = makeCell('E', 'I');
-    board.activePiece.x = 6;
-    assert.equal(board.canSwapColumn(6), false, 'Identical letter + same color cannot be swapped');
-    assert.equal(board.swapTopTwo(), false, 'Swapping identical tiles is rejected');
-    assert.equal(board.swaps, 2, 'No swap consumed on identical tiles');
-    board.grid[18][6] = makeCell('E', 'O');
-    assert.equal(board.canSwapColumn(6), true, 'Same letter with different color CAN be swapped');
-
-    // 5-letter word awards +2 swaps via flying stars (no floating swap text sign!) + swapStar SFX on arrival
-    board.swaps = 0;
-    board.popups = [];
-    board.swapStars = [];
-    board.grid = emptyGrid();
-    'START'.split('').forEach((ch, i) => { board.grid[19][i] = makeCell(ch, ['I', 'O', 'T', 'S', 'Z'][i]); });
-    board.cascadeChain = 1;
-    board._evaluateAfterChange(new Set(['19,4']));
-    assert.equal(board.swaps, 2, '5-letter non-color orthogonal word awards +2 swaps');
-    assert.equal(board.swapStars.length, 2, 'Spawns 2 flying swap stars');
-    assert.equal(board.popups.some((p) => p.text.includes('SWAP')), false, 'No floating swap text popup');
-    const starSfxBefore = sfxLog.filter((s) => s === 'swapStar').length;
-    for (let t = 0; t < 20; t++) board.update(0.05);
-    assert.equal(board.swapStars.length, 0, 'Flying stars arrived at swap meter');
-    assert.equal(sfxLog.filter((s) => s === 'swapStar').length, starSfxBefore + 2, 'Each arriving star plays distinct swapStar SFX');
   }
-  console.log('PASS: Vertical top-2 column swap, illegal move buzzer & swap rewards');
+  console.log('PASS: Vertical 2-block piece Z-axis flip & independent cell colors');
 
   // 10. Touchdown metallic sound & strict <= 0.5s lock wiggle cap (no infinite sliding)
   {
@@ -369,7 +312,7 @@ async function run() {
     const board = new Board(0, LANGUAGES.en, en.words, { onSfx: (name) => sfxLog.push(name) });
     board.grid = emptyGrid();
     board.activePiece.x = 4;
-    board.activePiece.y = (ROWS - 1) * TILE - 1;
+    board.activePiece.y = (ROWS - 2) * TILE - 1;
     const origPiece = board.activePiece;
 
     // Touch down
@@ -387,7 +330,7 @@ async function run() {
     // While holding Down, lock delay is 0.15s
     board.grid = emptyGrid();
     board.activePiece.x = 4;
-    board.activePiece.y = (ROWS - 1) * TILE - 1;
+    board.activePiece.y = (ROWS - 2) * TILE - 1;
     const fastPiece = board.activePiece;
     board.setSoftDrop(true);
     board.update(0.1);
@@ -435,7 +378,6 @@ async function run() {
   {
     const board = new Board(0, LANGUAGES.en, en.words);
     board.grid = emptyGrid();
-    board.swaps = 2;
 
     // Fill 7 of 8 columns of row 19 with non-word letters
     const seven = ['Q', 'X', 'Z', 'Q', 'X', 'Z', 'Q'];
@@ -443,7 +385,7 @@ async function run() {
       board.grid[19][c] = { letter: ch, colorId: 'I', type: 'normal', cursed: false, age: 0, rotten: false };
     });
 
-    // Lock 8th block into (19, 7) without forming a word -> neutral (no clear, no petrification, no swap loss)
+    // Lock 8th block into (19, 7) without forming a word -> neutral (no clear, no petrification)
     board.activePiece = {
       type: 'O', size: 1, rotation: 0, x: COLS - 1, y: 19 * TILE,
       cells: [{ dx: 0, dy: 0, letter: 'X', wildcard: false, cursed: false }],
@@ -455,7 +397,6 @@ async function run() {
     const stoneCount = board.grid[19].filter((c) => c && c.type === 'garbage').length;
     assert.equal(stoneCount, 0, 'Completing a full row without words creates 0 stones');
     assert.equal(board.grid[19].filter(Boolean).length, COLS, 'Completed full row remains intact');
-    assert.equal(board.swaps, 2, 'Completing a full row does not drain swaps');
 
     // Test aging lifecycle: 39 turns fresh -> 40 turns half-rotten (usable!) -> 50 turns stone
     board.grid = emptyGrid();
@@ -492,21 +433,6 @@ async function run() {
     board._lockActivePiece();
     assert.equal(board.grid[19][0].type, 'garbage', 'Tile petrifies into stone at 50 turns');
     assert.equal(board.grid[19][0].colorId, 'GARBAGE');
-
-    // Rocks cannot be swapped (whether on top or bottom of top-2 stack)
-    board.swaps = 2;
-    board.grid[18][0] = makeCell('A', 'I'); // letter on top of rock (19,0)
-    board.activePiece = {
-      type: 'O', size: 1, rotation: 0, x: 0, y: 0,
-      cells: [{ dx: 0, dy: 0, letter: 'E', wildcard: false, cursed: false }],
-      isCursed: false, grounded: false, lockTimer: 0, lockResets: 0,
-    };
-    assert.equal(board.canSwapColumn(0), false, 'Cannot swap letter with rock beneath it');
-    assert.equal(board.swapTopTwo(), false, 'swapTopTwo rejects rock in bottom slot');
-    board.grid[18][0] = { letter: '#', colorId: 'GARBAGE', type: 'garbage', cursed: false, age: 25, rotten: false };
-    board.grid[19][0] = makeCell('A', 'I');
-    assert.equal(board.canSwapColumn(0), false, 'Cannot swap rock on top with letter beneath it');
-    assert.equal(board.swapTopTwo(), false, 'swapTopTwo rejects rock in top slot');
 
     // Any match (even 3-letter) breaks orthogonally adjacent rocks without blasting normal letters or diagonal rocks
     const rg = emptyGrid();
@@ -563,6 +489,7 @@ async function run() {
       board.update(0.05);
     }
     assert.equal(board.grid[18][3]?.letter, 'X', 'Smoothly reaches and locks onto highest letter in column');
+    assert.equal(board.score, 0, 'Holding Down awards no points');
 
     // Newly spawned piece while Down is still held immediately starts accelerating fresh from startSoft
     const nextY0 = board.activePiece.y;
@@ -577,11 +504,11 @@ async function run() {
   }
   console.log('PASS: Quadratic-velocity capped soft-drop (no snapping, continues on spawn)');
 
-  // 15. Descending danger bar: starts at row 3, lowers progressively, alert/siren at 3 rows below, Game Over above
+  // 15. Descending danger bar: starts at row 1, lowers progressively, alert/siren at 3 rows below, Game Over above
   {
     const dangerSfx = [];
     const board = new Board(0, LANGUAGES.en, en.words, { onSfx: (name) => dangerSfx.push(name) });
-    assert.equal(board.dangerRow, DANGER_START_ROW, 'Danger bar starts on row 3');
+    assert.equal(board.dangerRow, DANGER_START_ROW, 'Danger bar starts on row 1');
     board.grid = emptyGrid();
     // Column reaches 4 rows below current dangerRow -> still safe & inactive
     board.grid[board.dangerRow + DANGER_ALERT_ROWS + 1][2] = makeCell('Q', 'I');
@@ -692,8 +619,80 @@ async function run() {
     };
     board._lockActivePiece();
     assert.equal(board.state, 'gameover', 'Settling a block on the row above danger line triggers Game Over');
+    assert.equal(board.gameOverCleared, false, 'Game Over initially flashes all remaining blocks before destroying them');
+    assert.ok(board.gameOverClearSet && board.gameOverClearSet.size > 0, 'All remaining blocks queued for destruction');
+    for (let t = 0; t < 15; t++) board.update(0.05);
+    assert.equal(board.gameOverCleared, true, 'All remaining blocks destroyed after flash duration');
+    let remaining = 0;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (board.grid[r][c] !== null) remaining++;
+      }
+    }
+    assert.equal(remaining, 0, 'Playfield is completely cleared of dropped letters on Game Over');
   }
   console.log('PASS: Descending danger bar (row 3 -> 11), alert/siren & post-cascade Game Over');
+
+  // 16. Surprise rare wildcard (*): never shown in queue, morphs on spawn, matches any letter
+  {
+    const sfxLog = [];
+    const board = new Board(0, LANGUAGES.en, en.words, { onSfx: (name) => sfxLog.push(name) });
+    // Even with a queued wildcard reward, the upcoming queue must NEVER reveal '*'
+    board.bag.queueWildcard(1);
+    board._fillNextQueue();
+    for (const qPiece of board.nextQueue) {
+      for (const c of qPiece.cells) {
+        assert.notEqual(c.letter, '*', 'Upcoming queue must never spoil wildcard (*)');
+        assert.equal(c.wildcard, false);
+      }
+    }
+
+    // Spawning suddenly transforms one cell of the next piece into '*', preserving its specific piece color
+    const expectedColors = board.nextQueue[0].cells.map((c) => c.colorId);
+    board._spawnPiece();
+    const wildCells = board.activePiece.cells.filter((c) => c.letter === '*');
+    assert.equal(wildCells.length, 1, 'Exactly one cell of the spawning piece morphed into *');
+    assert.equal(wildCells[0].wildcard, true);
+    assert.ok(expectedColors.includes(wildCells[0].colorId), 'Wildcard * preserves its specific block color');
+    assert.notEqual(wildCells[0].colorId, 'WILDCARD', 'Wildcard * does not overwrite color with generic WILDCARD');
+    assert.equal(board.activePiece.wildcardMorph, 1.0, 'Golden morph flash triggers on spawn');
+    assert.ok(sfxLog.includes('wildcard'), 'Wildcard prize SFX plays on spawn');
+
+    // Wildcard * matches color ONLY when its color matches the rest of the word
+    const gSame = emptyGrid();
+    gSame[19][0] = makeCell('C', 'I');
+    gSame[19][1] = makeCell('*', 'I', 'wildcard');
+    gSame[19][2] = makeCell('T', 'I');
+    const resSame = evaluateBoard(gSame, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(resSame.matchedWords[0].colorMatch, true, 'Same-color * triggers COLOR x3');
+
+    const gDiff = emptyGrid();
+    gDiff[19][0] = makeCell('C', 'I');
+    gDiff[19][1] = makeCell('*', 'Z', 'wildcard');
+    gDiff[19][2] = makeCell('T', 'I');
+    const resDiff = evaluateBoard(gDiff, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(resDiff.matchedWords[0].colorMatch, false, 'Different-color * does NOT trigger COLOR x3');
+
+    // 5-letter word earns a wildcard (*)
+    const g5 = emptyGrid();
+    'WATER'.split('').forEach((ch, idx) => { g5[19][idx] = makeCell(ch, 'I'); });
+    const res5 = evaluateBoard(g5, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(res5.earnedWildcard, true, '5-letter match earns a wildcard (*)');
+
+    // Over many spawns, rare prize wildcards appear occasionally without ever leaking into nextQueue
+    let wildSpawns = 0;
+    for (let i = 0; i < 400; i++) {
+      for (const qPiece of board.nextQueue) {
+        for (const c of qPiece.cells) {
+          assert.notEqual(c.letter, '*', 'Queue never contains * across repeated spawns');
+        }
+      }
+      board._spawnPiece();
+      if (board.activePiece.cells.some((c) => c.letter === '*')) wildSpawns++;
+    }
+    assert.ok(wildSpawns >= 2 && wildSpawns <= 35, `Expected rare surprise wildcards (got ${wildSpawns}/400 spawns)`);
+  }
+  console.log('PASS: Rare surprise wildcard (*) hidden from queue & morphs on spawn');
 
   console.log('\nALL ENGINE TESTS PASSED!');
 }
