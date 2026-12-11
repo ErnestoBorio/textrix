@@ -1,0 +1,369 @@
+import { TILE } from '../config.js';
+import {
+  FONT_CELL_SIZE,
+  FONT_TILE_GLYPH_SIZE,
+  FONT_GRID_COLS,
+  FONT_GRID_ROWS,
+  FONT_BITMAP_B64,
+} from '../data/font8x8.js';
+import { PIECE_PALETTES } from '../data/tetrominos.js';
+import { SPRITE_MASKS } from '../data/generated-sprites.js';
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+let decodedFontBytes = null;
+function getFontBytes() {
+  if (!decodedFontBytes) {
+    const bin = atob(FONT_BITMAP_B64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    decodedFontBytes = bytes;
+  }
+  return decodedFontBytes;
+}
+
+/**
+ * Maps a JS character to its cell index in assets/fantasy.png:
+ * - Standard printable ASCII (32..126) maps directly to its ASCII code
+ * - '©' -> 127, 'Ñ' -> 128, 'ñ' -> 129, '←' -> 130, '↓' -> 131, '→' -> 132, '↑' -> 133
+ * - '\uE000' -> 134 (double hazard slash), '\uE001' -> 135 (thick / hazard bar), '\uE002' -> 136 (thick chevron >)
+ */
+export const DANGER_BAR = '\uE001';
+export const DANGER_CHEVRON = '\uE002';
+
+function charToFontCode(ch) {
+  if (!ch) return 32;
+  const code = ch.charCodeAt(0);
+  if (code >= 32 && code <= 126) return code;
+  if (ch === '©') return 127;
+  if (ch === 'Ñ') return 128;
+  if (ch === 'ñ') return 129;
+  if (ch === '←') return 130;
+  if (ch === '↓') return 131;
+  if (ch === '→') return 132;
+  if (ch === '↑') return 133;
+  if (ch === '\uE000') return 134;
+  if (ch === '\uE001') return 135;
+  if (ch === '\uE002') return 136;
+  return 32;
+}
+
+// Per-color cached 128x128 font atlases baked directly from assets/fantasy.png
+const coloredFontSheets = new Map();
+
+function getFontSheet(color) {
+  let sheet = coloredFontSheets.get(color);
+  if (sheet) return sheet;
+
+  const w = FONT_GRID_COLS * FONT_CELL_SIZE;
+  const h = FONT_GRID_ROWS * FONT_CELL_SIZE;
+  sheet = makeCanvas(w, h);
+  const ctx = sheet.getContext('2d');
+  ctx.fillStyle = color;
+
+  const bytes = getFontBytes();
+  for (let code = 0; code < 256; code++) {
+    const gx = (code % FONT_GRID_COLS) * FONT_CELL_SIZE;
+    const gy = Math.floor(code / FONT_GRID_COLS) * FONT_CELL_SIZE;
+    const base = code * 8;
+    for (let row = 0; row < 8; row++) {
+      const bits = bytes[base + row];
+      if (bits === 0) continue;
+      for (let col = 0; col < 8; col++) {
+        if (bits & (1 << (7 - col))) {
+          ctx.fillRect(gx + col, gy + row, 1, 1);
+        }
+      }
+    }
+  }
+
+  coloredFontSheets.set(color, sheet);
+  return sheet;
+}
+
+/**
+ * Draws a single glyph slice from an 8x8 fantasy.png cell at (x, y).
+ * Defaults to 7x7 (omitting the 1px right/bottom spacing border) for letters inside 11x11 blocks;
+ * pass w=8 for seamlessly tiling 8px-wide pattern glyphs such as DANGER_BAR (cell 134).
+ */
+export function drawGlyph7x7(ctx, ch, x, y, color, w = FONT_TILE_GLYPH_SIZE, h = FONT_TILE_GLYPH_SIZE) {
+  const code = charToFontCode(ch);
+  const sheet = getFontSheet(color);
+  const sx = (code % FONT_GRID_COLS) * FONT_CELL_SIZE;
+  const sy = Math.floor(code / FONT_GRID_COLS) * FONT_CELL_SIZE;
+  ctx.drawImage(
+    sheet,
+    sx,
+    sy,
+    w,
+    h,
+    Math.round(x),
+    Math.round(y),
+    w,
+    h
+  );
+}
+
+/**
+ * Draws crisp 8x8 text using assets/fantasy.png.
+ * The empty right & bottom borders built into each 8x8 cell naturally space characters.
+ */
+export function drawText(ctx, text, x, y, color = '#ffffff', align = 'left', shadowColor = null) {
+  const str = String(text);
+  if (str.length === 0) return;
+
+  // Visual width of `str` (last character's trailing 1px empty border excluded)
+  const width = str.length * FONT_CELL_SIZE - 1;
+  let ox = Math.round(x);
+  const oy = Math.round(y);
+  if (align === 'center') ox = Math.round(x - width / 2);
+  else if (align === 'right') ox = Math.round(x - width);
+
+  const mainSheet = getFontSheet(color);
+  const shadowSheet = shadowColor ? getFontSheet(shadowColor) : null;
+
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === ' ') continue;
+    const code = charToFontCode(ch);
+    const sx = (code % FONT_GRID_COLS) * FONT_CELL_SIZE;
+    const sy = Math.floor(code / FONT_GRID_COLS) * FONT_CELL_SIZE;
+    const dx = ox + i * FONT_CELL_SIZE;
+
+    if (shadowSheet) {
+      ctx.drawImage(shadowSheet, sx, sy, FONT_CELL_SIZE, FONT_CELL_SIZE, dx + 1, oy + 1, FONT_CELL_SIZE, FONT_CELL_SIZE);
+    }
+    ctx.drawImage(mainSheet, sx, sy, FONT_CELL_SIZE, FONT_CELL_SIZE, dx, oy, FONT_CELL_SIZE, FONT_CELL_SIZE);
+  }
+}
+
+// 4 hand-crafted 11x11 cracked granite textures in shades of grey with a 2px chiseled stone bevel:
+// H = highlight (quartz fleck / sunlit crack rim), L = light grain / inner top-left bevel,
+// B = mid granite body, D = dark mica / inner bottom-right bevel, S = deep crack / outer dark seam
+const GRANITE_PATTERNS = [
+  [
+    'HHLHSLHLHLD',
+    'LLLLSLLHLDS',
+    'HLBBSHBHBDS',
+    'HLBSLLBBDDS',
+    'HLBSSLBHBDS',
+    'LLSBHSSHBDS',
+    'HSBLBHBSLDS',
+    'LLBHBBBSHDS',
+    'HLBLDBBHSSS',
+    'LLDDDBDDDDS',
+    'DSSSSSSSSSS',
+  ],
+  [
+    'HLHHLHLHSLD',
+    'LLLLLHLLSDS',
+    'HLDBLHBSBDS',
+    'HLLBDBSLLDS',
+    'LLHDBSHBBDS',
+    'HLBSSBSLBDS',
+    'LLSDBBSLBDS',
+    'HSLLBBLSHDS',
+    'SLBHBLDBBDS',
+    'LLDDDDDBDDS',
+    'DSSSSSSSSSS',
+  ],
+  [
+    'HHLHHLHLLHD',
+    'LLHLLLLLHDS',
+    'HLBHBLDHBDS',
+    'LLBBHLSBHDS',
+    'SSDBLSLLBDS',
+    'HLSSSLBHBDS',
+    'LLBLHSBBLDS',
+    'HLDBBBSLHDS',
+    'HLLDBBDSLDS',
+    'LLDDDDDDSDS',
+    'DSSSSSSSSSS',
+  ],
+  [
+    'HLHHSLHHLHD',
+    'LLLLSLLLHDS',
+    'HLHBSLLBBDS',
+    'LLBBBSDBHDS',
+    'HLBDBHSBLDS',
+    'LLHDBLLBSSS',
+    'HLBLBBSSLDS',
+    'LLDBBSHBBDS',
+    'HLBLBSLLBDS',
+    'LLDDSDDDDDS',
+    'DSSSSSSSSSS',
+  ],
+];
+
+/**
+ * Pre-baked sprite cache for 11x11 beveled letter blocks (2px bevel + 7x7 glyph
+ * sliced from assets/fantasy.png) and reusable 8x8 background tile pattern.
+ */
+export class SpriteBank {
+  constructor() {
+    this.blockBases = new Map();
+    this.stoneVariants = [];
+    this.letterBlocks = new Map();
+    this.tintedSprites = new Map();
+    this.bgPatternTile = this._bakeBgTile();
+    this._bakeAllBases();
+  }
+
+  /**
+   * Returns a cached tinted offscreen canvas for any named mask in SPRITE_MASKS
+   * (e.g. 'star' from assets/star.png).
+   */
+  getTintedSprite(name, color) {
+    const def = SPRITE_MASKS[name];
+    if (!def) return null;
+    const key = `${name}:${color}`;
+    let sprite = this.tintedSprites.get(key);
+    if (!sprite) {
+      sprite = makeCanvas(def.w, def.h);
+      const ctx = sprite.getContext('2d');
+      ctx.fillStyle = color;
+      for (let y = 0; y < def.h; y++) {
+        const rowBits = def.rows[y];
+        for (let x = 0; x < def.w; x++) {
+          if (rowBits & (1 << (def.w - 1 - x))) {
+            ctx.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+      this.tintedSprites.set(key, sprite);
+    }
+    return sprite;
+  }
+
+  /**
+   * Draws a reusable named sprite centered at (cx, cy) or top-left at (x, y).
+   */
+  drawSprite(ctx, name, x, y, color, { centered = false, shadowColor = null } = {}) {
+    const sprite = this.getTintedSprite(name, color);
+    if (!sprite) return;
+    const dx = Math.round(centered ? x - sprite.width / 2 : x);
+    const dy = Math.round(centered ? y - sprite.height / 2 : y);
+    if (shadowColor) {
+      const shadow = this.getTintedSprite(name, shadowColor);
+      ctx.drawImage(shadow, dx + 1, dy + 1);
+    }
+    ctx.drawImage(sprite, dx, dy);
+  }
+
+  _bakeBgTile() {
+    const c = makeCanvas(8, 8);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#0d111d';
+    ctx.fillRect(0, 0, 8, 8);
+    ctx.fillStyle = '#13192b';
+    ctx.fillRect(0, 0, 7, 3);
+    ctx.fillRect(4, 4, 4, 3);
+    ctx.fillRect(0, 4, 3, 3);
+    ctx.fillStyle = '#182036';
+    ctx.fillRect(0, 0, 7, 1);
+    ctx.fillRect(4, 4, 4, 1);
+    ctx.fillRect(0, 4, 3, 1);
+    return c;
+  }
+
+  _bakeBaseBlock(palette) {
+    // Exact 11x11 block: 2px bevel on all four sides + 7x7 inner square (2..8, 2..8)
+    const c = makeCanvas(TILE, TILE);
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = palette.base;
+    ctx.fillRect(0, 0, TILE, TILE);
+
+    // Outer 1px bevel
+    ctx.fillStyle = palette.highlight;
+    ctx.fillRect(0, 0, TILE - 1, 1);
+    ctx.fillRect(0, 0, 1, TILE - 1);
+
+    ctx.fillStyle = palette.shadow;
+    ctx.fillRect(1, TILE - 1, TILE - 1, 1);
+    ctx.fillRect(TILE - 1, 1, 1, TILE - 1);
+
+    // Inner 1px bevel
+    ctx.fillStyle = palette.light;
+    ctx.fillRect(1, 1, TILE - 3, 1);
+    ctx.fillRect(1, 1, 1, TILE - 3);
+
+    ctx.fillStyle = palette.dark;
+    ctx.fillRect(2, TILE - 2, TILE - 3, 1);
+    ctx.fillRect(TILE - 2, 2, 1, TILE - 3);
+
+    if (palette.id === 'ROTTEN') {
+      // Subtle weathered notch pixels on bevel edges so half-rotten tiles stand out at a glance
+      ctx.fillStyle = palette.shadow;
+      ctx.fillRect(2, 0, 1, 1);
+      ctx.fillRect(8, 1, 1, 1);
+      ctx.fillRect(1, 7, 1, 1);
+      ctx.fillRect(9, 4, 1, 1);
+      ctx.fillRect(5, 10, 1, 1);
+    }
+
+    return c;
+  }
+
+  _bakeGraniteBlock(palette, pattern) {
+    const c = makeCanvas(TILE, TILE);
+    const ctx = c.getContext('2d');
+    const colorMap = {
+      H: palette.highlight,
+      L: palette.light,
+      B: palette.base,
+      D: palette.dark,
+      S: palette.shadow,
+    };
+
+    for (let y = 0; y < TILE; y++) {
+      const row = pattern[y];
+      for (let x = 0; x < TILE; x++) {
+        ctx.fillStyle = colorMap[row[x]] || palette.base;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+
+    return c;
+  }
+
+  _bakeAllBases() {
+    for (const [id, pal] of Object.entries(PIECE_PALETTES)) {
+      if (id === 'GARBAGE') {
+        this.stoneVariants = GRANITE_PATTERNS.map((pat) => this._bakeGraniteBlock(pal, pat));
+        this.blockBases.set(id, this.stoneVariants[0]);
+      } else {
+        this.blockBases.set(id, this._bakeBaseBlock(pal));
+      }
+    }
+  }
+
+  getBlockSprite(colorId, letter, variant = 0) {
+    const pal = PIECE_PALETTES[colorId] || PIECE_PALETTES.I;
+    if (colorId === 'GARBAGE') {
+      return this.stoneVariants[(variant >>> 0) % this.stoneVariants.length];
+    }
+    if (!letter || letter === '#') {
+      return this.blockBases.get(pal.id);
+    }
+
+    const key = `${pal.id}:${letter}`;
+    let sprite = this.letterBlocks.get(key);
+    if (!sprite) {
+      sprite = makeCanvas(TILE, TILE);
+      const ctx = sprite.getContext('2d');
+      ctx.drawImage(this.blockBases.get(pal.id), 0, 0);
+      // Center the 7x7 fantasy.png glyph inside the 7x7 interior (2..8, 2..8)
+      drawGlyph7x7(ctx, letter, 2, 2, pal.text);
+      this.letterBlocks.set(key, sprite);
+    }
+    return sprite;
+  }
+}

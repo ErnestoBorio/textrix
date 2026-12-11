@@ -1,0 +1,78 @@
+// Core constants and balance tuning for Textrix.
+
+export const TILE = 11;        // 11x11 px playfield blocks (2px bevel + 7x7 letter)
+export const UI_TILE = 8;      // 8x8 px grid for HUD, menus, and decorative chrome
+export const COLS = 8;         // Playfield width (88 px)
+export const ROWS = 20;        // Playfield height (220 px)
+export const BOARD_W = COLS * TILE; // 88 px
+export const BOARD_H = ROWS * TILE; // 220 px
+
+export const MIN_WORD_LEN = 3;
+export const MAX_WORD_LEN = 9;
+export const START_MAX_HEIGHT = 2;          // Pre-populate bottom of board up to 2 rows tall
+export const DANGER_START_ROW = 5;          // Danger bar starts 5 rows below top (row 5)
+export const DANGER_MAX_ROW = 11;           // Lowest row the danger bar can descend to (leaves 9 playable rows)
+export const DANGER_DROP_EVERY_LETTERS = 30; // Descends by 1 row every 30 fallen letters
+export const DANGER_ALERT_ROWS = 3;         // Alert activates when tallest column reaches 3 rows below danger bar
+export const NEXT_QUEUE_SIZE = 5;           // Upcoming letters previewed right-to-left (leftmost = next)
+
+// Logical canvas dimensions (scaled up by integer multiples to fit viewport)
+export const CANVAS_1P_W = 320;
+export const CANVAS_1P_H = 240;
+export const CANVAS_2P_W = 388;
+export const CANVAS_2P_H = 240;
+
+// Physics & input timing (seconds / logical pixels per second)
+export const BASE_FALL_SPEED = 15;          // Level 1 steady fall speed (px/s)
+export const FALL_SPEED_PER_LEVEL = 1.1;    // Gentle step per level across many levels
+export const FALL_SPEED_PER_SEC = 0.01;     // Subtle background trickle (+0.6 px/s per minute)
+export const FALL_SPEED_PER_WORD = 0;       // Level-ups handle match progression cleanly
+export const MAX_FALL_SPEED = 48;           // High-level speed cap (~4.4 cells/s, still readable)
+export const SOFT_DROP_START_SPEED = 55;    // Immediate responsive starting speed when holding Down (px/s)
+export const SOFT_DROP_QUAD_ACCEL = 1600;   // Quadratic velocity ramp while holding Down (v = v0 + k*t^2, px/s^3)
+export const SOFT_DROP_MAX_SPEED = 900;     // Terminal velocity cap while holding Down (px/s)
+export const LOCK_DELAY = 0.45;             // Time grounded before locking (normal landing)
+export const SOFT_DROP_LOCK_DELAY = 0.15;   // Time grounded before locking while holding Down
+export const MAX_LOCK_RESETS = 12;          // Max move resets while grounded
+export const DAS_DELAY = 0.15;              // Delayed Auto Shift (horizontal hold start)
+export const ARR_INTERVAL = 0.048;          // Auto Repeat Rate (horizontal hold repeat)
+
+// State animation durations
+export const CLEAR_FLASH_DURATION = 0.48;   // Highlight matched words
+export const CASCADE_FALL_SPEED = 240;      // Column gravity drop speed (px/s)
+export const POPUP_DURATION = 2.35;         // Floating word/score popup lifetime
+export const SLOW_TIME_DURATION = 6.0;      // 6+ letter word slow-gravity bonus (s)
+export const SLOW_TIME_FACTOR = 0.48;       // Half-speed gravity during slow-time
+
+// Scoring constants
+export const WORD_LENGTH_MULT = {
+  3: 10,
+  4: 18,
+  5: 30,
+  6: 48,
+  7: 72,
+  8: 100,
+  9: 140,
+};
+
+export const MULT_COLOR_MATCH = 3;          // All tiles in word share the same block color
+export const MULT_DIAGONAL = 2;             // Diagonal word bonus (harder than orthogonal)
+export const MULT_BACKWARD = 2;             // Backwards word bonus (R->L or B->T)
+export const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)
+export const WORDS_PER_LEVEL = 8;           // Words matched per level-up
+
+// Column top-2 swap charges
+export const START_SWAPS = 2;
+export const MAX_SWAPS = 5;
+export const SWAP_REWARD_4 = 1;
+export const SWAP_REWARD_5 = 2;
+export const SWAP_REWARD_6_PLUS = MAX_SWAPS;
+export const INVALID_BUZZ_COOLDOWN = 0.28;  // Minimum gap between invalid-move buzzes (s)
+export const INVALID_BUZZ_WINDOW = 3.0;     // Rolling window for invalid-move buzz limit (s)
+export const INVALID_BUZZ_MAX = 2;          // Max invalid-move buzzes allowed per window
+
+// Block aging lifecycle
+export const TILE_AGE_ROTTEN = 40;          // Turns until a placed letter becomes half-rotten (still usable)
+export const TILE_AGE_STONE = 50;           // Turns until a placed letter petrifies into stone
+
+export const STORAGE_KEY = 'textrix_highscores_v1';

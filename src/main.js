@@ -1,0 +1,661 @@
+import {
+  CANVAS_1P_W,
+  CANVAS_1P_H,
+  CANVAS_2P_W,
+  CANVAS_2P_H,
+  DAS_DELAY,
+  ARR_INTERVAL,
+  STORAGE_KEY,
+} from './config.js';
+import { LANGUAGES, LANGUAGE_ORDER } from './data/languages.js';
+import { loadDictionary } from './engine/dictionary.js';
+import { Board } from './engine/board.js';
+import { VersusManager } from './engine/versus.js';
+import { Renderer } from './render/renderer.js';
+import { RetroAudio } from './audio/synth.js';
+// #if DEBUG
+import { DebugPanel } from './debug/panel.js';
+// #endif
+
+function loadHighScore(lang) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const data = raw ? JSON.parse(raw) : {};
+    return Number(data[lang] || 0);
+  } catch {
+    return 0;
+  }
+}
+
+function saveHighScore(lang, score) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const data = raw ? JSON.parse(raw) : {};
+    if (score > (data[lang] || 0)) {
+      data[lang] = score;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+  } catch {
+    // Ignore storage errors in private browsing
+  }
+}
+
+/**
+ * Per-player DAS/ARR horizontal input tracker.
+ */
+class PlayerInputState {
+  constructor() {
+    this.leftHeld = false;
+    this.rightHeld = false;
+    this.downHeld = false;
+    this.dir = 0; // -1, 0, +1
+    this.dasTimer = 0;
+    this.arrTimer = 0;
+  }
+
+  reset() {
+    this.leftHeld = false;
+    this.rightHeld = false;
+    this.downHeld = false;
+    this.dir = 0;
+    this.dasTimer = 0;
+    this.arrTimer = 0;
+  }
+
+  pressDir(d, board) {
+    if (d === -1) this.leftHeld = true;
+    if (d === 1) this.rightHeld = true;
+    this.dir = d;
+    this.dasTimer = 0;
+    this.arrTimer = 0;
+    board.moveHorizontal(d);
+  }
+
+  releaseDir(d) {
+    if (d === -1) this.leftHeld = false;
+    if (d === 1) this.rightHeld = false;
+    if (this.leftHeld && !this.rightHeld) {
+      this.dir = -1;
+      this.dasTimer = 0;
+      this.arrTimer = 0;
+    } else if (this.rightHeld && !this.leftHeld) {
+      this.dir = 1;
+      this.dasTimer = 0;
+      this.arrTimer = 0;
+    } else {
+      this.dir = 0;
+    }
+  }
+
+  update(dt, board) {
+    board.setSoftDrop(this.downHeld);
+    if (this.dir === 0) return;
+    this.dasTimer += dt;
+    if (this.dasTimer >= DAS_DELAY) {
+      this.arrTimer += dt;
+      while (this.arrTimer >= ARR_INTERVAL) {
+        this.arrTimer -= ARR_INTERVAL;
+        board.moveHorizontal(this.dir);
+      }
+    }
+  }
+}
+
+class TextrixApp {
+  constructor() {
+    this.stage = document.getElementById('game-stage');
+    this.canvas = document.getElementById('game-canvas');
+    this.liveRegion = document.getElementById('game-status');
+
+    this.renderer = new Renderer(this.canvas);
+    this.audio = new RetroAudio();
+    this.versus = new VersusManager();
+// #if DEBUG
+    this.debugPanel = new DebugPanel();
+// #endif
+
+    this.screen = 'menu'; // 'menu' | 'playing'
+    this.paused = false;
+    this.autoPaused = false;
+    this.confirmQuit = false;
+    this.renderSkipped = false;
+
+    this.menuState = {
+      cursor: 0, // 0=mode, 1=lang, 2=music, 3=start
+      mode: 1,   // 1 or 2
+      lang: 'en',
+      music: true,
+      loading: false,
+      highScore: loadHighScore('en'),
+    };
+
+    this.boards = [];
+    this.inputs = [new PlayerInputState(), new PlayerInputState()];
+    this.prevPadButtons = [[], []];
+
+    this.lastTimestamp = 0;
+    this.rafId = null;
+
+    this._bindEvents();
+    this._resizeCanvas();
+
+    // Warm up default English dictionary quietly in background
+    loadDictionary('en').catch(() => {});
+
+    this._startLoop();
+  }
+
+  _announce(msg) {
+    if (this.liveRegion) {
+      this.liveRegion.textContent = msg;
+    }
+  }
+
+  _resizeCanvas() {
+    const is2P = this.screen === 'playing' && this.menuState.mode === 2;
+    const lw = is2P ? CANVAS_2P_W : CANVAS_1P_W;
+    const lh = is2P ? CANVAS_2P_H : CANVAS_1P_H;
+
+    let padX = 24;
+    const padY = 24;
+// #if DEBUG
+    padX += this.debugPanel ? this.debugPanel.getReservedWidth() : 0;
+// #endif
+    const availW = Math.max(lw, window.innerWidth - padX);
+    const availH = Math.max(lh, window.innerHeight - padY);
+
+    const scale = Math.max(1, Math.floor(Math.min(availW / lw, availH / lh)));
+    this.canvas.style.width = `${lw * scale}px`;
+    this.canvas.style.height = `${lh * scale}px`;
+  }
+
+  async _startGame(resetSeries = false) {
+    if (this.menuState.loading) return;
+    this.audio.unlock();
+    this.menuState.loading = true;
+    this._announce('Loading dictionary...');
+
+    try {
+      const langCode = this.menuState.lang;
+      const dictEntry = await loadDictionary(langCode);
+      const langPack = LANGUAGES[langCode];
+
+      if (resetSeries) this.versus.resetSeries();
+      else this.versus.resetMatch();
+
+      this.inputs[0].reset();
+      this.inputs[1].reset();
+
+      const count = this.menuState.mode;
+      this.boards = [];
+      for (let i = 0; i < count; i++) {
+        const board = new Board(i, langPack, dictEntry.words, {
+          onSfx: (name, extra) => this.audio.playSfx(name, extra),
+          onMatch: (idx, summary) => {
+            if (summary.words.length > 0) {
+              const names = summary.words.map((w) => w.word).join(', ');
+              this._announce(`Player ${idx + 1} matched ${names}`);
+            }
+            if (this.menuState.mode === 2) {
+              this.versus.handleMatch(idx, this.boards, summary);
+            } else {
+              saveHighScore(langCode, this.boards[0].score);
+              this.menuState.highScore = loadHighScore(langCode);
+            }
+          },
+          onGameOver: (loserIdx) => {
+            if (this.menuState.mode === 2) {
+              this.versus.handleGameOver(loserIdx);
+              this.audio.stopMusic();
+              this._announce(`Player ${this.versus.winner + 1} wins!`);
+            } else {
+              saveHighScore(langCode, this.boards[0].score);
+              this.menuState.highScore = loadHighScore(langCode);
+              this.audio.stopMusic();
+              this._announce(`Game over. Final score ${this.boards[0].score}.`);
+            }
+          },
+        });
+        this.boards.push(board);
+      }
+
+      this.screen = 'playing';
+      this.paused = false;
+      this.autoPaused = false;
+      this.confirmQuit = false;
+      this.menuState.loading = false;
+      this.audio.setTempo(132);
+      this._resizeCanvas();
+
+      if (this.menuState.music && this.audio.musicEnabled) {
+        this.audio.startMusic();
+      } else {
+        this.audio.stopMusic();
+      }
+      this._announce(`Started ${count === 1 ? '1 Player' : '2 Player Versus'} game in ${langPack.name}.`);
+    } catch (err) {
+      this.menuState.loading = false;
+      console.error('Failed to start Textrix:', err);
+      this._announce('Failed to load dictionary.');
+    }
+  }
+
+  _returnToMenu() {
+    this.screen = 'menu';
+    this.paused = false;
+    this.autoPaused = false;
+    this.confirmQuit = false;
+    this.audio.stopMusic();
+    this.inputs[0].reset();
+    this.inputs[1].reset();
+    this.menuState.highScore = loadHighScore(this.menuState.lang);
+    this._resizeCanvas();
+    this._announce('Returned to main menu.');
+  }
+
+  _togglePause() {
+    if (this.screen !== 'playing') return;
+    if (this._isRoundEnded()) return;
+    this.autoPaused = false;
+    this.confirmQuit = false;
+    this.paused = !this.paused;
+    if (this.paused) {
+      this.audio.stopMusic();
+      this.inputs[0].reset();
+      this.inputs[1].reset();
+      this.audio.playSfx('pause');
+    } else {
+      this.audio.playSfx('unpause');
+      if (this.menuState.music && this.audio.musicEnabled) {
+        this.audio.startMusic();
+      } else {
+        this.audio.stopMusic();
+      }
+    }
+  }
+
+  _setAutoPaused(shouldPause) {
+    if (shouldPause) {
+      if (this.screen !== 'playing' || this.paused || this.autoPaused || this._isRoundEnded()) return;
+      this.autoPaused = true;
+      this.audio.stopMusic();
+      this.inputs[0].reset();
+      this.inputs[1].reset();
+      this._render(0);
+    } else {
+      if (!this.autoPaused) return;
+      this.autoPaused = false;
+      this.lastTimestamp = performance.now();
+      if (this.screen === 'playing' && !this.paused && !this._isRoundEnded() && this.menuState.music && this.audio.musicEnabled) {
+        this.audio.startMusic();
+      } else {
+        this.audio.stopMusic();
+      }
+    }
+  }
+
+  _toggleMusic() {
+    this.audio.unlock();
+    const next = !this.audio.musicEnabled;
+    this.audio.setMusicEnabled(next);
+    this.menuState.music = next;
+    if (next && this.screen === 'playing' && !this.paused && !this.autoPaused && !this._isRoundEnded()) {
+      this.audio.startMusic();
+    }
+  }
+
+  _toggleSfx() {
+    this.audio.unlock();
+    this.audio.setSfxEnabled(!this.audio.sfxEnabled);
+  }
+
+  _isRoundEnded() {
+    if (this.menuState.mode === 1) {
+      return this.boards[0] && this.boards[0].state === 'gameover';
+    }
+    return this.versus.winner !== null;
+  }
+
+  _selectMenuValue(index, value) {
+    const m = this.menuState;
+    if (index === 0) {
+      if (m.mode !== value) {
+        m.mode = value;
+        this.audio.playSfx('menuMove');
+      }
+    } else if (index === 1) {
+      if (m.lang !== value) {
+        m.lang = value;
+        m.highScore = loadHighScore(m.lang);
+        loadDictionary(m.lang).catch(() => {});
+        this.audio.playSfx('menuMove');
+      }
+    } else if (index === 2) {
+      if (m.music !== value) {
+        this._toggleMusic();
+        this.audio.playSfx('menuMove');
+      }
+    } else if (index === 3) {
+      this.audio.playSfx('menuSelect');
+      this._startGame(true);
+    }
+  }
+
+  _adjustMenuOption(index, dir = 1, wrap = false) {
+    const m = this.menuState;
+    if (index === 0) {
+      const values = [1, 2];
+      const cur = values.indexOf(m.mode);
+      const next = wrap ? (cur + dir + values.length) % values.length : Math.max(0, Math.min(values.length - 1, cur + dir));
+      this._selectMenuValue(0, values[next]);
+    } else if (index === 1) {
+      const cur = LANGUAGE_ORDER.indexOf(m.lang);
+      const next = wrap
+        ? (cur + dir + LANGUAGE_ORDER.length) % LANGUAGE_ORDER.length
+        : Math.max(0, Math.min(LANGUAGE_ORDER.length - 1, cur + dir));
+      this._selectMenuValue(1, LANGUAGE_ORDER[next]);
+    } else if (index === 2) {
+      const values = [true, false];
+      const cur = values.indexOf(m.music);
+      const next = wrap ? (cur + dir + values.length) % values.length : Math.max(0, Math.min(values.length - 1, cur + dir));
+      this._selectMenuValue(2, values[next]);
+    } else if (index === 3) {
+      this._selectMenuValue(3, 'start');
+    }
+  }
+
+  _handleKeyDown(e) {
+    if (e.repeat) {
+      // Prevent browser OS key-repeat from fighting our DAS/ARR
+      if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+        e.preventDefault();
+      }
+      return;
+    }
+
+    const code = e.code;
+
+    // Prevent page scrolling with game keys
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
+      e.preventDefault();
+    }
+
+    if (code === 'KeyM') {
+      this._toggleMusic();
+      return;
+    }
+
+    if (this.screen === 'menu') {
+      if (code === 'ArrowUp') {
+        this.menuState.cursor = (this.menuState.cursor + 2) % 3;
+        this.audio.playSfx('menuMove');
+      } else if (code === 'ArrowDown') {
+        this.menuState.cursor = (this.menuState.cursor + 1) % 3;
+        this.audio.playSfx('menuMove');
+      } else if (code === 'ArrowLeft') {
+        this._adjustMenuOption(this.menuState.cursor, -1, false);
+      } else if (code === 'ArrowRight') {
+        this._adjustMenuOption(this.menuState.cursor, 1, false);
+      } else if (code === 'Enter' || code === 'Space') {
+        this.audio.playSfx('menuSelect');
+        this._startGame(true);
+      }
+      return;
+    }
+
+    // Quit confirmation dialog active (triggered by Esc-Esc or P-Esc)
+    if (this.confirmQuit) {
+      if (code === 'Enter') {
+        this.audio.playSfx('menuSelect');
+        this._returnToMenu();
+      } else if (code === 'Escape' || code === 'Backspace') {
+        e.preventDefault();
+        this.confirmQuit = false;
+        this.paused = false;
+        this.autoPaused = false;
+        this.lastTimestamp = performance.now();
+        if (this.menuState.music && this.audio.musicEnabled) {
+          this.audio.startMusic();
+        } else {
+          this.audio.stopMusic();
+        }
+        this.audio.playSfx('unpause');
+      }
+      return;
+    }
+
+    // Playing screen global keys
+    if (code === 'KeyP') {
+      this._togglePause();
+      return;
+    }
+    if (code === 'Escape') {
+      if (this._isRoundEnded()) {
+        this._returnToMenu();
+      } else {
+        if (!this.paused) {
+          this.paused = true;
+          this.autoPaused = false;
+          this.audio.stopMusic();
+          this.inputs[0].reset();
+          this.inputs[1].reset();
+          this.audio.playSfx('pause');
+        } else {
+          this.audio.playSfx('menuMove');
+        }
+        this.confirmQuit = true;
+      }
+      return;
+    }
+
+    if (this._isRoundEnded()) {
+      if (code === 'Enter' || code === 'Space') {
+        this.audio.playSfx('menuSelect');
+        this._startGame(false);
+      }
+      return;
+    }
+
+    if (this.paused || this.autoPaused) return;
+
+    if (this.menuState.mode === 1) {
+      const b = this.boards[0];
+      const inp = this.inputs[0];
+      if (code === 'ArrowLeft') inp.pressDir(-1, b);
+      else if (code === 'ArrowRight') inp.pressDir(1, b);
+      else if (code === 'ArrowDown') inp.downHeld = true;
+      else if (code === 'ArrowUp') b.swapTopTwo();
+    } else {
+      // 2P simultaneous controls
+      const b1 = this.boards[0];
+      const b2 = this.boards[1];
+      const i1 = this.inputs[0];
+      const i2 = this.inputs[1];
+
+      // Player 1: A/D move, S soft drop, W swap top 2
+      if (code === 'KeyA') i1.pressDir(-1, b1);
+      else if (code === 'KeyD') i1.pressDir(1, b1);
+      else if (code === 'KeyS') i1.downHeld = true;
+      else if (code === 'KeyW') b1.swapTopTwo();
+
+      // Player 2: Arrow keys (Up = swap top 2)
+      if (code === 'ArrowLeft') i2.pressDir(-1, b2);
+      else if (code === 'ArrowRight') i2.pressDir(1, b2);
+      else if (code === 'ArrowDown') i2.downHeld = true;
+      else if (code === 'ArrowUp') b2.swapTopTwo();
+    }
+  }
+
+  _handleKeyUp(e) {
+    if (this.screen !== 'playing') return;
+    const code = e.code;
+    if (this.menuState.mode === 1) {
+      const inp = this.inputs[0];
+      if (code === 'ArrowLeft') inp.releaseDir(-1);
+      else if (code === 'ArrowRight') inp.releaseDir(1);
+      else if (code === 'ArrowDown') inp.downHeld = false;
+    } else {
+      const i1 = this.inputs[0];
+      const i2 = this.inputs[1];
+      if (code === 'KeyA') i1.releaseDir(-1);
+      else if (code === 'KeyD') i1.releaseDir(1);
+      else if (code === 'KeyS') i1.downHeld = false;
+
+      if (code === 'ArrowLeft') i2.releaseDir(-1);
+      else if (code === 'ArrowRight') i2.releaseDir(1);
+      else if (code === 'ArrowDown') i2.downHeld = false;
+    }
+  }
+
+  _handleCanvasClick(e) {
+    this.audio.unlock();
+    if (this.screen !== 'menu') return;
+    const rect = this.canvas.getBoundingClientRect();
+    const lx = ((e.clientX - rect.left) / rect.width) * this.canvas.width;
+    const ly = ((e.clientY - rect.top) / rect.height) * this.canvas.height;
+
+    for (const hb of this.renderer.menuHitboxes) {
+      if (lx >= hb.x && lx <= hb.x + hb.w && ly >= hb.y && ly <= hb.y + hb.h) {
+        if (hb.id === 'start') {
+          this.audio.playSfx('menuSelect');
+          this._startGame(true);
+        } else {
+          this.menuState.cursor = hb.index;
+          this._selectMenuValue(hb.index, hb.value);
+        }
+        break;
+      }
+    }
+  }
+
+  _pollGamepads() {
+    if (this.screen !== 'playing' || this.paused || this.autoPaused || this._isRoundEnded()) return;
+    if (!navigator.getGamepads) return;
+    const pads = navigator.getGamepads();
+    for (let p = 0; p < this.boards.length; p++) {
+      const pad = pads[p];
+      if (!pad) continue;
+      const b = this.boards[p];
+      const inp = this.inputs[p];
+      const prev = this.prevPadButtons[p];
+
+      const left = pad.buttons[14]?.pressed || (pad.axes[0] || 0) < -0.5;
+      const right = pad.buttons[15]?.pressed || (pad.axes[0] || 0) > 0.5;
+      const down = pad.buttons[13]?.pressed || (pad.axes[1] || 0) > 0.5;
+      const swapBtn = pad.buttons[0]?.pressed || pad.buttons[12]?.pressed;
+
+      if (left && !prev[0]) inp.pressDir(-1, b);
+      else if (!left && prev[0]) inp.releaseDir(-1);
+
+      if (right && !prev[1]) inp.pressDir(1, b);
+      else if (!right && prev[1]) inp.releaseDir(1);
+
+      inp.downHeld = Boolean(down);
+
+      if (swapBtn && !prev[2]) b.swapTopTwo();
+
+      this.prevPadButtons[p] = [left, right, swapBtn];
+    }
+  }
+
+  _bindEvents() {
+    window.addEventListener('keydown', (e) => this._handleKeyDown(e));
+    window.addEventListener('keyup', (e) => this._handleKeyUp(e));
+    window.addEventListener('resize', () => this._resizeCanvas());
+    this.canvas.addEventListener('click', (e) => this._handleCanvasClick(e));
+
+    // Silently pause when tab/window loses focus and immediately resume when focus returns
+    document.addEventListener('visibilitychange', () => {
+      this._setAutoPaused(document.hidden);
+    });
+    window.addEventListener('blur', () => {
+      this._setAutoPaused(true);
+    });
+    window.addEventListener('focus', () => {
+      if (!document.hidden) this._setAutoPaused(false);
+    });
+
+    // Modern Web Guidance: pause rendering loop when stage is skipped via content-visibility: auto
+    if (this.stage) {
+      this.stage.addEventListener('contentvisibilityautostatechange', (event) => {
+        this.renderSkipped = Boolean(event.skipped);
+        if (this.renderSkipped) {
+          this._stopLoop();
+        } else {
+          this._startLoop();
+        }
+      });
+    }
+  }
+
+  _startLoop() {
+    if (this.rafId !== null) return;
+    this.lastTimestamp = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.05, Math.max(0, (now - this.lastTimestamp) / 1000));
+      this.lastTimestamp = now;
+      this._update(dt);
+      this._render(dt);
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  _stopLoop() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  _update(dt) {
+    if (this.screen !== 'playing' || this.paused || this.autoPaused) return;
+    this._pollGamepads();
+
+    if (this.menuState.mode === 2) {
+      this.versus.update(dt);
+      if (this.versus.winner !== null) return;
+    }
+
+    let maxSpeed = 15;
+    for (let i = 0; i < this.boards.length; i++) {
+      this.inputs[i].update(dt, this.boards[i]);
+      this.boards[i].update(dt);
+      maxSpeed = Math.max(maxSpeed, this.boards[i].getGravitySpeed());
+    }
+    this.audio.setTempo(132 + Math.round((maxSpeed - 15) * 0.3));
+
+    if (this.menuState.mode === 1 && this.boards[0]) {
+      if (this.boards[0].score > this.menuState.highScore) {
+        this.menuState.highScore = this.boards[0].score;
+      }
+    }
+  }
+
+  _render(dt) {
+    const meta = {
+      lang: this.menuState.lang,
+      highScore: this.menuState.highScore,
+      paused: this.paused || this.autoPaused,
+      confirmQuit: this.confirmQuit,
+      musicOn: this.audio.musicEnabled,
+    };
+
+    if (this.screen === 'menu') {
+      this.renderer.renderMenu(dt, this.menuState);
+    } else if (this.menuState.mode === 1) {
+      this.renderer.render1P(dt, this.boards[0], meta);
+    } else {
+      this.renderer.render2P(dt, this.boards, this.versus, meta);
+    }
+// #if DEBUG
+    if (this.debugPanel) {
+      this.debugPanel.update(this);
+    }
+// #endif
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.__textrix = new TextrixApp();
+});

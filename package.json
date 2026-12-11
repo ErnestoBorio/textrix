@@ -1,0 +1,18 @@
+{
+  "name": "textrix",
+  "version": "1.0.0",
+  "description": "Textrix — Retro pixel-art Tetris + Scrabble word puzzle game bundled into a single HTML file.",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs",
+    "serve:release": "node scripts/serve.mjs --release",
+    "serve:debug": "node scripts/serve.mjs --debug",
+    "build:dicts": "node scripts/build-dicts.mjs",
+    "build": "node scripts/build.mjs --release",
+    "build:release": "node scripts/build.mjs --release",
+    "build:debug": "node scripts/build.mjs --debug",
+    "build:all": "node scripts/build-dicts.mjs && node scripts/build.mjs --release",
+    "test": "node scripts/test-engine.mjs"
+  }
+}

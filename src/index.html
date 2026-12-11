@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TEXTRIX — Retro Word Tetris</title>
+  <!-- INLINE_CSS -->
+</head>
+<body>
+  <main class="arcade-shell">
+    <h1 class="sr-only">Textrix — Retro Pixel-Art Word Tetris</h1>
+
+<!-- #if DEBUG -->
+    <aside id="debug-panel" class="debug-panel" aria-label="Debug panel">
+      <div class="debug-header">
+        <span class="debug-badge">DEBUG</span>
+      </div>
+      <dl id="debug-metrics" class="debug-metrics"></dl>
+    </aside>
+<!-- #endif -->
+
+    <section id="game-stage" class="game-stage" aria-label="Textrix game canvas">
+      <canvas
+        id="game-canvas"
+        width="320"
+        height="240"
+        tabindex="0"
+        aria-label="Textrix playfield"
+      ></canvas>
+    </section>
+
+    <p id="game-status" class="sr-only" aria-live="polite"></p>
+  </main>
+  <!-- INLINE_JS -->
+</body>
+</html>
