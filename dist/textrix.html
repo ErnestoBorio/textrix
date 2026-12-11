@@ -187,7 +187,7 @@ const BOARD_H = ROWS * TILE; // 220 px
 const MIN_WORD_LEN = 3;
 const MAX_WORD_LEN = 9;
 const START_MAX_HEIGHT = 2;          // Pre-populate bottom of board up to 2 rows tall
-const DANGER_START_ROW = 5;          // Danger bar starts 5 rows below top (row 5)
+const DANGER_START_ROW = 3;          // Danger bar starts on row 3 (3 rows below top)
 const DANGER_MAX_ROW = 11;           // Lowest row the danger bar can descend to (leaves 9 playable rows)
 const DANGER_DROP_EVERY_LETTERS = 30; // Descends by 1 row every 30 fallen letters
 const DANGER_ALERT_ROWS = 3;         // Alert activates when tallest column reaches 3 rows below danger bar
@@ -1410,7 +1410,7 @@ class Board {
     this.dangerVisualY = DANGER_START_ROW * TILE;
     this.dangerScroll = 0;
     this.dangerCycle = 0;
-    this.wasDangerAlert = false;
+    this.dangerActive = false;
     this.boardTime = 0;
     this.playTime = 0; // active gameplay seconds (used for progressive speed ramp)
     this.invalidBuzzTimes = []; // rolling timestamps to rate-limit illegal-move buzzer
@@ -1519,6 +1519,9 @@ class Board {
   }
 
   isDangerAlert() {
+    if (this.state === 'clearing' || this.state === 'cascading') {
+      return this.dangerActive;
+    }
     return this.getHighestOccupiedRow() <= this.dangerRow + DANGER_ALERT_ROWS;
   }
 
@@ -2183,11 +2186,16 @@ class Board {
     }
 
     if (this.state !== 'gameover') {
-      const inDanger = this.isDangerAlert();
-      if (inDanger) {
-        if (!this.wasDangerAlert) {
+      // Only activate/deactivate danger & fire the siren once clears & cascades have settled
+      if (this.state === 'playing') {
+        const inDanger = this.getHighestOccupiedRow() <= this.dangerRow + DANGER_ALERT_ROWS;
+        if (inDanger && !this.dangerActive) {
           this._emitSfx('danger');
         }
+        this.dangerActive = inDanger;
+      }
+
+      if (this.dangerActive) {
         const dangerPeriod = 9 * UI_TILE; // 'DANGER///' = 9 x 8px native cells (72px)
         this.dangerScroll = (this.dangerScroll + 32 * dt) % dangerPeriod;
         this.dangerCycle += dt;
@@ -2195,7 +2203,6 @@ class Board {
         this.dangerScroll = 0;
         this.dangerCycle = 0;
       }
-      this.wasDangerAlert = inDanger;
     }
 
     for (let i = this.popups.length - 1; i >= 0; i--) {
@@ -3796,12 +3803,12 @@ class Renderer {
       }
     }
 
-    // Controls legend footer
+    // Controls legend footer (each player's controls aligned toward their playfield)
     ctx.fillStyle = '#253154';
-    ctx.fillRect(hudX + 5, 188, hudW - 10, 1);
-    drawText(ctx, 'P1: WASD', hudCX, 194, '#5ce1f6', 'center');
-    drawText(ctx, 'P2: ←↑↓→', hudCX, 205, '#a8ff78', 'center');
-    drawText(ctx, 'P:PAUSE  M:MUSIC', hudCX, 217, '#6f87c7', 'center');
+    ctx.fillRect(hudX + 5, 192, hudW - 10, 1);
+    drawText(ctx, 'P1: WASD', hudX + 6, 199, '#5ce1f6', 'left');
+    drawText(ctx, 'P2: ←↑↓→', hudX + hudW - 6, 199, '#a8ff78', 'right');
+    drawText(ctx, 'P:PAUSE  M:MUSIC', hudCX, 214, '#6f87c7', 'center');
 
     // Flying swap stars and floating popups drawn last so nothing ever occludes them
     if (!meta.paused) {
@@ -3862,41 +3869,202 @@ class Renderer {
 __exp.Renderer = Renderer;
 
 };
+__mods["audio/songs.js"] = function (__exp, __req) {
+/**
+ * Chiptune Brazilian popular music soundtrack for Textrix.
+ *
+ * Each song uses an 8th-note grid (8 steps per 4/4 bar) with four classic
+ * chiptune channels:
+ *   - melody: square lead with exact note durations ('G5:3', 'E5:2', etc.)
+ *   - chords: soft syncopated accompaniment (3-3-4-3-3 Bossa Nova clave)
+ *   - bass:   triangle bassline
+ *   - perc:   soft noise shaker ('s') & rim-click ('r')
+ *
+ * Add more Brazilian classics to SONGS to rotate automatically mid-game!
+ */
+
+// Full chromatic frequency table (C2..C6) with sharp & flat aliases
+const NOTE_FREQ = (() => {
+  const names = [
+    ['C'], ['Cs', 'Db'], ['D'], ['Ds', 'Eb'], ['E'], ['F'],
+    ['Fs', 'Gb'], ['G'], ['Gs', 'Ab'], ['A'], ['As', 'Bb'], ['B'],
+  ];
+  const table = {};
+  for (let oct = 2; oct <= 6; oct++) {
+    for (let semi = 0; semi < 12; semi++) {
+      const midi = (oct + 1) * 12 + semi;
+      const freq = +(440 * Math.pow(2, (midi - 69) / 12)).toFixed(2);
+      for (const n of names[semi]) {
+        table[`${n}${oct}`] = freq;
+      }
+    }
+  }
+  return table;
+})();
+
+/**
+ * Expands an array of 8th-note bars (each bar summing to 8 steps) of tokens like
+ * 'G5:3' or 'R:2' (rest) into a flat step array of { note, len } | null.
+ */
+function compileMelody(bars) {
+  const out = [];
+  for (let b = 0; b < bars.length; b++) {
+    let used = 0;
+    for (const tok of bars[b]) {
+      const [note, lenStr] = tok.split(':');
+      const len = Number(lenStr || 1);
+      out.push(note === 'R' ? null : { note, len });
+      for (let k = 1; k < len; k++) out.push(null);
+      used += len;
+    }
+    if (used !== 8) {
+      throw new Error(`Melody bar ${b + 1} has ${used} steps (expected 8)`);
+    }
+  }
+  return out;
+}
+
+/**
+ * Generates authentic Bossa Nova bass, syncopated 3-3-4-3-3 guitar chord comping,
+ * and subtle shaker/rimshot percussion from a per-bar chord progression.
+ */
+function compileBossaAccompaniment(chordBars) {
+  const bass = [];
+  const chords = [];
+  const perc = [];
+
+  for (let b = 0; b < chordBars.length; b++) {
+    const { root, fifth, notes } = chordBars[b];
+    const even = b % 2 === 0;
+
+    // 8th-note Bossa bass: dotted-quarter root, 8th fifth, dotted-quarter fifth/root
+    const barBass = [
+      { note: root, len: 3 }, null, null,
+      { note: fifth, len: 1 },
+      { note: fifth, len: 3 }, null, null,
+      { note: root, len: 1 },
+    ];
+    bass.push(...barBass);
+
+    // Classic 2-bar Bossa Nova guitar clave (hits at 0, 3, 6 | 2, 5)
+    const hitSteps = even ? [0, 3, 6] : [2, 5];
+    for (let s = 0; s < 8; s++) {
+      if (hitSteps.includes(s)) {
+        chords.push({ notes, len: 2 });
+        perc.push('r'); // rim-click accent on clave
+      } else {
+        chords.push(null);
+        perc.push('s'); // soft shaker tick
+      }
+    }
+  }
+
+  return { bass, chords, perc };
+}
+
+// --- Song 1: Garota de Ipanema (Tom Jobim, F Major, full 40-bar A-A-B-A form) ---
+
+const CHORD_VOICINGS = {
+  Fmaj7:  { root: 'F2',  fifth: 'C3',  notes: ['A3', 'C4', 'E4'] },
+  G7:     { root: 'G2',  fifth: 'D3',  notes: ['B3', 'D4', 'F4'] },
+  Gm7:    { root: 'G2',  fifth: 'D3',  notes: ['Bb3', 'D4', 'F4'] },
+  Gb7:    { root: 'Gb2', fifth: 'Db3', notes: ['Bb3', 'Db4', 'E4'] },
+  Gbmaj7: { root: 'Gb2', fifth: 'Db3', notes: ['Bb3', 'Db4', 'F4'] },
+  B7:     { root: 'B2',  fifth: 'Gb3', notes: ['A3', 'B3', 'Eb4'] },
+  Fsm7:   { root: 'Fs2', fifth: 'Cs3', notes: ['A3', 'Cs4', 'E4'] },
+  D7:     { root: 'D2',  fifth: 'A2',  notes: ['Fs3', 'C4', 'E4'] },
+  Eb7:    { root: 'Eb2', fifth: 'Bb2', notes: ['G3', 'Db4', 'F4'] },
+  Am7:    { root: 'A2',  fifth: 'E3',  notes: ['C4', 'E4', 'G4'] },
+  C7:     { root: 'C3',  fifth: 'G2',  notes: ['Bb3', 'D4', 'E4'] },
+};
+
+const IPANEMA_A_MELODY = [
+  ['G4:3', 'E4:2', 'E4:1', 'D4:2'],         // Bar 1 (Fmaj7)
+  ['G4:2', 'E4:2', 'E4:1', 'E4:1', 'D4:2'], // Bar 2 (Fmaj7)
+  ['G4:3', 'E4:2', 'E4:1', 'D4:2'],         // Bar 3 (G7)
+  ['G4:2', 'G4:1', 'E4:2', 'E4:1', 'D4:2'], // Bar 4 (G7)
+  ['F4:3', 'D4:2', 'D4:1', 'C4:2'],         // Bar 5 (Gm7)
+  ['E4:2', 'C4:2', 'C4:1', 'C4:1', 'Bb3:2'],// Bar 6 (Gb7)
+  ['C4:8'],                                  // Bar 7 (Fmaj7)
+];
+
+const IPANEMA_B_MELODY = [
+  // Gbmaj7 (2 bars): "Ah, por que estou tão sozinho..."
+  ['F4:6', 'Gb4:1', 'F4:1'],
+  ['Eb4:2', 'F4:1', 'Eb4:2', 'Db4:1', 'Eb4:2'],
+  // B7 (2 bars)
+  ['Eb4:4', 'R:4'],
+  ['R:4', 'B3:2', 'Db4:2'],
+  // F#m7 (2 bars): sequence up a minor third
+  ['Ab4:6', 'A4:1', 'Ab4:1'],
+  ['Gb4:2', 'Ab4:1', 'Gb4:2', 'E4:1', 'Gb4:2'],
+  // D7 (2 bars)
+  ['Gb4:4', 'R:4'],
+  ['R:4', 'D4:2', 'E4:2'],
+  // Gm7 (2 bars): sequence up a half step
+  ['A4:6', 'Bb4:1', 'A4:1'],
+  ['G4:2', 'A4:1', 'G4:2', 'F4:1', 'G4:2'],
+  // Eb7 (2 bars)
+  ['G4:4', 'R:4'],
+  ['R:4', 'F4:2', 'G4:2'],
+  // Am7 -> D7 -> Gm7 -> C7 (4-bar turnaround back to Fmaj7)
+  ['R:2', 'G4:1', 'A4:1', 'C5:2', 'A4:1', 'G4:1'],
+  ['A4:2', 'G4:1', 'Fs4:2', 'D4:3'],
+  ['R:2', 'F4:1', 'G4:1', 'Bb4:2', 'G4:1', 'F4:1'],
+  ['G4:2', 'F4:1', 'E4:2', 'D4:3'],
+];
+
+const IPANEMA_MELODY_BARS = [
+  ...IPANEMA_A_MELODY, ['C4:4', 'R:4'],     // A1 (turnaround Gb7)
+  ...IPANEMA_A_MELODY, ['C4:4', 'R:4'],     // A2 (into bridge)
+  ...IPANEMA_B_MELODY,                      // B  (16-bar bridge)
+  ...IPANEMA_A_MELODY, ['C4:4', 'R:4'],     // A3 (closing turnaround)
+];
+
+const IPANEMA_CHORD_NAMES = [
+  // A1
+  'Fmaj7', 'Fmaj7', 'G7', 'G7', 'Gm7', 'Gb7', 'Fmaj7', 'Gb7',
+  // A2
+  'Fmaj7', 'Fmaj7', 'G7', 'G7', 'Gm7', 'Gb7', 'Fmaj7', 'Fmaj7',
+  // B
+  'Gbmaj7', 'Gbmaj7', 'B7', 'B7', 'Fsm7', 'Fsm7', 'D7', 'D7',
+  'Gm7', 'Gm7', 'Eb7', 'Eb7', 'Am7', 'D7', 'Gm7', 'C7',
+  // A3
+  'Fmaj7', 'Fmaj7', 'G7', 'G7', 'Gm7', 'Gb7', 'Fmaj7', 'Gb7',
+];
+
+function buildGarotaDeIpanema() {
+  const melody = compileMelody(IPANEMA_MELODY_BARS);
+  const chordBars = IPANEMA_CHORD_NAMES.map((name) => CHORD_VOICINGS[name]);
+  const { bass, chords, perc } = compileBossaAccompaniment(chordBars);
+  return {
+    id: 'garota-de-ipanema',
+    title: 'GAROTA DE IPANEMA',
+    baseBpm: 128,
+    loopsBeforeRotate: 2,
+    length: melody.length,
+    melody,
+    chords,
+    bass,
+    perc,
+  };
+}
+
+const SONGS = [
+  buildGarotaDeIpanema(),
+];
+
+__exp.NOTE_FREQ = NOTE_FREQ;
+__exp.SONGS = SONGS;
+
+};
 __mods["audio/synth.js"] = function (__exp, __req) {
 /**
- * Pure Web Audio API retro chiptune synthesizer & music sequencer.
+ * Pure Web Audio API retro chiptune synthesizer & rotating Brazilian soundtrack sequencer.
  * Zero external audio assets; unlocks cleanly on first user gesture.
  */
 
-const NOTE_FREQ = {
-  C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, B3: 246.94,
-  C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, Gs4: 415.3, A4: 440.0, B4: 493.88,
-  C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.0,
-};
-
-// Original upbeat 32-step retro puzzle melody + bass loop (A minor / C major)
-const MELODY = [
-  'E5', null, 'B4', 'C5', 'D5', null, 'C5', 'B4',
-  'A4', null, 'A4', 'C5', 'E5', null, 'D5', 'C5',
-  'B4', null, null, 'C5', 'D5', null, 'E5', null,
-  'C5', null, 'A4', null, 'A4', null, null, null,
-  null, 'D5', null, 'F5', 'A5', null, 'G5', 'F5',
-  'E5', null, null, 'C5', 'E5', null, 'D5', 'C5',
-  'B4', null, 'B4', 'C5', 'D5', null, 'E5', null,
-  'C5', null, 'A4', null, 'A4', null, null, null,
-];
-
-const BASS = [
-  'A3', 'E3', 'A3', 'E3', 'G3', 'D3', 'G3', 'D3',
-  'A3', 'E3', 'A3', 'E3', 'C3', 'G3', 'C3', 'G3',
-  'E3', 'B3', 'E3', 'B3', 'G3', 'D3', 'G3', 'D3',
-  'A3', 'E3', 'A3', 'E3', 'A3', 'E3', 'A3', null,
-  'D3', 'A3', 'D3', 'A3', 'F3', 'C3', 'F3', 'C3',
-  'C3', 'G3', 'C3', 'G3', 'C3', 'G3', 'E3', 'G3',
-  'E3', 'B3', 'E3', 'B3', 'G3', 'D3', 'E3', 'B3',
-  'A3', 'E3', 'A3', 'E3', 'A3', 'E3', 'A3', null,
-];
-
+const { NOTE_FREQ, SONGS } = __req("audio/songs.js");
 class RetroAudio {
   constructor() {
     this.ctx = null;
@@ -3905,9 +4073,16 @@ class RetroAudio {
     this.sfxEnabled = true;
     this.musicEnabled = true;
     this.musicPlaying = false;
+    this.songIndex = 0;
+    this.songLoops = 0;
     this.stepIndex = 0;
     this.stepTimer = null;
     this.tempoBpm = 132;
+    this.speedScale = 1.0;
+  }
+
+  getCurrentSong() {
+    return SONGS[this.songIndex % SONGS.length];
   }
 
   unlock() {
@@ -3919,9 +4094,15 @@ class RetroAudio {
       this.masterGain.gain.value = 0.24;
       this.masterGain.connect(this.ctx.destination);
 
+      this.musicFilter = this.ctx.createBiquadFilter();
+      this.musicFilter.type = 'lowpass';
+      this.musicFilter.frequency.value = 2300;
+      this.musicFilter.Q.value = 0.7;
+
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = this.musicEnabled ? 1 : 0;
-      this.musicGain.connect(this.masterGain);
+      this.musicGain.connect(this.musicFilter);
+      this.musicFilter.connect(this.masterGain);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -3938,6 +4119,8 @@ class RetroAudio {
 
   setTempo(bpm) {
     this.tempoBpm = Math.max(120, Math.min(176, bpm));
+    // Gentle speed scaling relative to baseline 132 BPM so Bossa/Samba grooves stay musical
+    this.speedScale = Math.max(0.95, Math.min(1.25, this.tempoBpm / 132));
   }
 
   setSfxEnabled(enabled) {
@@ -3949,7 +4132,15 @@ class RetroAudio {
     if (!this.musicEnabled || !this.ctx || this.musicPlaying) return;
     this.musicPlaying = true;
     this.stepIndex = 0;
+    this.songLoops = 0;
     this._scheduleStep();
+  }
+
+  nextSong() {
+    if (SONGS.length <= 1) return;
+    this.songIndex = (this.songIndex + 1) % SONGS.length;
+    this.songLoops = 0;
+    this.stepIndex = 0;
   }
 
   stopMusic() {
@@ -3960,22 +4151,97 @@ class RetroAudio {
     }
   }
 
+  _playPerc(kind) {
+    if (!this.ctx || !this.musicGain) return;
+    if (kind === 'r') {
+      // Dry woody Bossa rim-click (bandpass noise burst — zero high-pitched chirp)
+      this._filteredNoise(0.018, 0.055, 'bandpass', 1450, 2.5, this.musicGain);
+    } else if (kind === 's') {
+      // Soft cabasa shaker tick
+      this._filteredNoise(0.016, 0.016, 'highpass', 3600, 0.7, this.musicGain);
+    }
+  }
+
+  _filteredNoise(duration, volume, filterType, freq, q, dest) {
+    if (!this.ctx || !dest) return;
+    const now = this.ctx.currentTime;
+    const sampleCount = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
+    const buffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freq, now);
+    filter.Q.setValueAtTime(q, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    src.start(now);
+  }
+
   _scheduleStep() {
     if (!this.musicPlaying || !this.musicEnabled || !this.ctx) return;
-    const stepMs = (60 / this.tempoBpm / 2) * 1000; // 8th-note steps
+    const song = this.getCurrentSong();
+    const effectiveBpm = song.baseBpm * this.speedScale;
+    const stepSec = 60 / effectiveBpm / 2; // 8th-note duration in seconds
+    const stepMs = stepSec * 1000;
 
     if (this.ctx.state === 'running' && this.musicEnabled) {
-      const mNote = MELODY[this.stepIndex % MELODY.length];
-      const bNote = BASS[this.stepIndex % BASS.length];
-      if (mNote && NOTE_FREQ[mNote]) {
-        this._tone(NOTE_FREQ[mNote], 'square', 0.13, 0.14, 0, null, false, this.musicGain);
+      const idx = this.stepIndex % song.length;
+      const m = song.melody[idx];
+      const ch = song.chords[idx];
+      const b = song.bass[idx];
+      const p = song.perc ? song.perc[idx] : null;
+
+      // 1. Lead melody (warm mid-register NES/C64 square wave with note-length sustain)
+      if (m && NOTE_FREQ[m.note]) {
+        const dur = Math.max(0.09, m.len * stepSec * 0.9);
+        this._tone(NOTE_FREQ[m.note], 'square', dur, 0.14, 0, null, m.len >= 2, this.musicGain);
       }
-      if (bNote && NOTE_FREQ[bNote]) {
-        this._tone(NOTE_FREQ[bNote], 'triangle', 0.15, 0.22, 0, null, false, this.musicGain);
+
+      // 2. Syncopated Bossa chord comping (soft warm triangle triad)
+      if (ch && ch.notes) {
+        const dur = Math.max(0.08, ch.len * stepSec * 0.65);
+        for (let i = 0; i < ch.notes.length; i++) {
+          const freq = NOTE_FREQ[ch.notes[i]];
+          if (freq) {
+            this._tone(freq, 'triangle', dur, 0.065, i * 0.007, null, false, this.musicGain);
+          }
+        }
+      }
+
+      // 3. Warm Bossa bass (triangle channel)
+      if (b && NOTE_FREQ[b.note]) {
+        const dur = Math.max(0.09, b.len * stepSec * 0.85);
+        this._tone(NOTE_FREQ[b.note], 'triangle', dur, 0.24, 0, null, b.len >= 2, this.musicGain);
+      }
+
+      // 4. Subtle chiptune shaker & rimshot clave
+      if (p) {
+        this._playPerc(p);
       }
     }
 
-    this.stepIndex = (this.stepIndex + 1) % MELODY.length;
+    this.stepIndex++;
+    if (this.stepIndex >= song.length) {
+      this.stepIndex = 0;
+      this.songLoops++;
+      if (SONGS.length > 1 && this.songLoops >= (song.loopsBeforeRotate || 2)) {
+        this.songIndex = (this.songIndex + 1) % SONGS.length;
+        this.songLoops = 0;
+      }
+    }
+
     this.stepTimer = setTimeout(() => this._scheduleStep(), stepMs);
   }
 
@@ -4007,8 +4273,9 @@ class RetroAudio {
     osc.stop(now + duration + 0.02);
   }
 
-  _noise(duration, volume = 0.2, delay = 0) {
+  _noise(duration, volume = 0.2, delay = 0, dest = null) {
     if (!this.ctx || !this.masterGain) return;
+    const targetNode = dest || this.masterGain;
     const now = this.ctx.currentTime + delay;
     const sampleCount = Math.floor(this.ctx.sampleRate * duration);
     const buffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
@@ -4024,7 +4291,7 @@ class RetroAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     src.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(targetNode);
     src.start(now);
   }
 
@@ -4194,10 +4461,12 @@ class DebugPanel {
     if (!this.metricsEl) return;
 
     let rows;
+    const songTitle = app.audio && app.audio.getCurrentSong ? app.audio.getCurrentSong().title : '-';
     if (app.screen !== 'playing' || !app.boards || app.boards.length === 0) {
       rows = [
         ['STATE', 'MENU'],
         ['LETTERS FELL', '0'],
+        ['SONG', songTitle],
       ];
     } else if (app.boards.length === 1) {
       const b = app.boards[0];
@@ -4205,6 +4474,7 @@ class DebugPanel {
         ['LETTERS FELL', String(b.lettersFallen)],
         ['DANGER ROW', String(b.dangerRow)],
         ['SPEED', `${b.getGravitySpeed().toFixed(1)} px/s`],
+        ['SONG', songTitle],
       ];
     } else {
       const b1 = app.boards[0];
@@ -4214,6 +4484,7 @@ class DebugPanel {
         ['P1 DANGER', `R${b1.dangerRow}`],
         ['P2 FELL', String(b2.lettersFallen)],
         ['P2 DANGER', `R${b2.dangerRow}`],
+        ['SONG', songTitle],
       ];
     }
 

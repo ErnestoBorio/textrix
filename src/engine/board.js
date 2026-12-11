@@ -108,7 +108,7 @@ export class Board {
     this.dangerVisualY = DANGER_START_ROW * TILE;
     this.dangerScroll = 0;
     this.dangerCycle = 0;
-    this.wasDangerAlert = false;
+    this.dangerActive = false;
     this.boardTime = 0;
     this.playTime = 0; // active gameplay seconds (used for progressive speed ramp)
     this.invalidBuzzTimes = []; // rolling timestamps to rate-limit illegal-move buzzer
@@ -217,6 +217,9 @@ export class Board {
   }
 
   isDangerAlert() {
+    if (this.state === 'clearing' || this.state === 'cascading') {
+      return this.dangerActive;
+    }
     return this.getHighestOccupiedRow() <= this.dangerRow + DANGER_ALERT_ROWS;
   }
 
@@ -881,11 +884,16 @@ export class Board {
     }
 
     if (this.state !== 'gameover') {
-      const inDanger = this.isDangerAlert();
-      if (inDanger) {
-        if (!this.wasDangerAlert) {
+      // Only activate/deactivate danger & fire the siren once clears & cascades have settled
+      if (this.state === 'playing') {
+        const inDanger = this.getHighestOccupiedRow() <= this.dangerRow + DANGER_ALERT_ROWS;
+        if (inDanger && !this.dangerActive) {
           this._emitSfx('danger');
         }
+        this.dangerActive = inDanger;
+      }
+
+      if (this.dangerActive) {
         const dangerPeriod = 9 * UI_TILE; // 'DANGER///' = 9 x 8px native cells (72px)
         this.dangerScroll = (this.dangerScroll + 32 * dt) % dangerPeriod;
         this.dangerCycle += dt;
@@ -893,7 +901,6 @@ export class Board {
         this.dangerScroll = 0;
         this.dangerCycle = 0;
       }
-      this.wasDangerAlert = inDanger;
     }
 
     for (let i = this.popups.length - 1; i >= 0; i--) {

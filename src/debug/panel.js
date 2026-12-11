@@ -18,10 +18,12 @@ export class DebugPanel {
     if (!this.metricsEl) return;
 
     let rows;
+    const songTitle = app.audio && app.audio.getCurrentSong ? app.audio.getCurrentSong().title : '-';
     if (app.screen !== 'playing' || !app.boards || app.boards.length === 0) {
       rows = [
         ['STATE', 'MENU'],
         ['LETTERS FELL', '0'],
+        ['SONG', songTitle],
       ];
     } else if (app.boards.length === 1) {
       const b = app.boards[0];
@@ -29,6 +31,7 @@ export class DebugPanel {
         ['LETTERS FELL', String(b.lettersFallen)],
         ['DANGER ROW', String(b.dangerRow)],
         ['SPEED', `${b.getGravitySpeed().toFixed(1)} px/s`],
+        ['SONG', songTitle],
       ];
     } else {
       const b1 = app.boards[0];
@@ -38,6 +41,7 @@ export class DebugPanel {
         ['P1 DANGER', `R${b1.dangerRow}`],
         ['P2 FELL', String(b2.lettersFallen)],
         ['P2 DANGER', `R${b2.dangerRow}`],
+        ['SONG', songTitle],
       ];
     }
 

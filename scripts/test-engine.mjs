@@ -577,11 +577,11 @@ async function run() {
   }
   console.log('PASS: Quadratic-velocity capped soft-drop (no snapping, continues on spawn)');
 
-  // 15. Descending danger bar: starts at row 5, lowers progressively, alert/siren at 3 rows below, Game Over above
+  // 15. Descending danger bar: starts at row 3, lowers progressively, alert/siren at 3 rows below, Game Over above
   {
     const dangerSfx = [];
     const board = new Board(0, LANGUAGES.en, en.words, { onSfx: (name) => dangerSfx.push(name) });
-    assert.equal(board.dangerRow, DANGER_START_ROW, 'Danger bar starts 5 rows below top (row 5)');
+    assert.equal(board.dangerRow, DANGER_START_ROW, 'Danger bar starts on row 3');
     board.grid = emptyGrid();
     // Column reaches 4 rows below current dangerRow -> still safe & inactive
     board.grid[board.dangerRow + DANGER_ALERT_ROWS + 1][2] = makeCell('Q', 'I');
@@ -604,6 +604,30 @@ async function run() {
     board.grid[board.dangerRow + DANGER_ALERT_ROWS][2] = makeCell('X', 'O');
     board.update(0.05);
     assert.equal(dangerSfx.filter((s) => s === 'danger').length, 2, 'Siren fires again when re-entering danger');
+
+    // Landing a tile at dangerRow+3 that completes a word does NOT activate danger or fire siren during clear/cascade
+    board.grid = emptyGrid();
+    board.update(0.05); // reset dangerActive to false
+    const sirensBeforeClear = dangerSfx.filter((s) => s === 'danger').length;
+    const alertRow = board.dangerRow + DANGER_ALERT_ROWS;
+    board.grid[alertRow + 1][2] = makeCell('A', 'I');
+    board.grid[alertRow + 2][2] = makeCell('T', 'I');
+    for (let r = alertRow + 3; r < ROWS; r++) {
+      board.grid[r][2] = makeCell('Q', 'O');
+    }
+    board.activePiece = {
+      type: 'O', size: 1, rotation: 0, x: 2, y: alertRow * TILE,
+      cells: [{ dx: 0, dy: 0, letter: 'C', wildcard: false, cursed: false }],
+      isCursed: false, grounded: true, lockTimer: 0, lockResets: 0, softDropHoldTime: 0,
+    };
+    board._lockActivePiece();
+    assert.equal(board.state, 'clearing');
+    board.update(0.05);
+    assert.equal(board.isDangerAlert(), false, 'Danger stays inactive while clearing a matched word');
+    assert.equal(dangerSfx.filter((s) => s === 'danger').length, sirensBeforeClear, 'Siren does not fire before cascades settle');
+    for (let t = 0; t < 30; t++) board.update(0.05);
+    assert.equal(board.isDangerAlert(), false, 'Danger remains inactive after word clears below alert threshold');
+    assert.equal(dangerSfx.filter((s) => s === 'danger').length, sirensBeforeClear, 'Siren never fired because word cleared safely');
 
     // Progressive descent: reaching DANGER_DROP_EVERY_LETTERS lowers dangerRow by 1 (and caps at DANGER_MAX_ROW)
     board.grid = emptyGrid();

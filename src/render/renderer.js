@@ -980,12 +980,12 @@ export class Renderer {
       }
     }
 
-    // Controls legend footer
+    // Controls legend footer (each player's controls aligned toward their playfield)
     ctx.fillStyle = '#253154';
-    ctx.fillRect(hudX + 5, 188, hudW - 10, 1);
-    drawText(ctx, 'P1: WASD', hudCX, 194, '#5ce1f6', 'center');
-    drawText(ctx, 'P2: ←↑↓→', hudCX, 205, '#a8ff78', 'center');
-    drawText(ctx, 'P:PAUSE  M:MUSIC', hudCX, 217, '#6f87c7', 'center');
+    ctx.fillRect(hudX + 5, 192, hudW - 10, 1);
+    drawText(ctx, 'P1: WASD', hudX + 6, 199, '#5ce1f6', 'left');
+    drawText(ctx, 'P2: ←↑↓→', hudX + hudW - 6, 199, '#a8ff78', 'right');
+    drawText(ctx, 'P:PAUSE  M:MUSIC', hudCX, 214, '#6f87c7', 'center');
 
     // Flying swap stars and floating popups drawn last so nothing ever occludes them
     if (!meta.paused) {

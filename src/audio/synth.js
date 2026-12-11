@@ -1,36 +1,9 @@
 /**
- * Pure Web Audio API retro chiptune synthesizer & music sequencer.
+ * Pure Web Audio API retro chiptune synthesizer & rotating Brazilian soundtrack sequencer.
  * Zero external audio assets; unlocks cleanly on first user gesture.
  */
 
-const NOTE_FREQ = {
-  C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, B3: 246.94,
-  C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, Gs4: 415.3, A4: 440.0, B4: 493.88,
-  C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.0,
-};
-
-// Original upbeat 32-step retro puzzle melody + bass loop (A minor / C major)
-const MELODY = [
-  'E5', null, 'B4', 'C5', 'D5', null, 'C5', 'B4',
-  'A4', null, 'A4', 'C5', 'E5', null, 'D5', 'C5',
-  'B4', null, null, 'C5', 'D5', null, 'E5', null,
-  'C5', null, 'A4', null, 'A4', null, null, null,
-  null, 'D5', null, 'F5', 'A5', null, 'G5', 'F5',
-  'E5', null, null, 'C5', 'E5', null, 'D5', 'C5',
-  'B4', null, 'B4', 'C5', 'D5', null, 'E5', null,
-  'C5', null, 'A4', null, 'A4', null, null, null,
-];
-
-const BASS = [
-  'A3', 'E3', 'A3', 'E3', 'G3', 'D3', 'G3', 'D3',
-  'A3', 'E3', 'A3', 'E3', 'C3', 'G3', 'C3', 'G3',
-  'E3', 'B3', 'E3', 'B3', 'G3', 'D3', 'G3', 'D3',
-  'A3', 'E3', 'A3', 'E3', 'A3', 'E3', 'A3', null,
-  'D3', 'A3', 'D3', 'A3', 'F3', 'C3', 'F3', 'C3',
-  'C3', 'G3', 'C3', 'G3', 'C3', 'G3', 'E3', 'G3',
-  'E3', 'B3', 'E3', 'B3', 'G3', 'D3', 'E3', 'B3',
-  'A3', 'E3', 'A3', 'E3', 'A3', 'E3', 'A3', null,
-];
+import { NOTE_FREQ, SONGS } from './songs.js';
 
 export class RetroAudio {
   constructor() {
@@ -40,9 +13,16 @@ export class RetroAudio {
     this.sfxEnabled = true;
     this.musicEnabled = true;
     this.musicPlaying = false;
+    this.songIndex = 0;
+    this.songLoops = 0;
     this.stepIndex = 0;
     this.stepTimer = null;
     this.tempoBpm = 132;
+    this.speedScale = 1.0;
+  }
+
+  getCurrentSong() {
+    return SONGS[this.songIndex % SONGS.length];
   }
 
   unlock() {
@@ -54,9 +34,15 @@ export class RetroAudio {
       this.masterGain.gain.value = 0.24;
       this.masterGain.connect(this.ctx.destination);
 
+      this.musicFilter = this.ctx.createBiquadFilter();
+      this.musicFilter.type = 'lowpass';
+      this.musicFilter.frequency.value = 2300;
+      this.musicFilter.Q.value = 0.7;
+
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = this.musicEnabled ? 1 : 0;
-      this.musicGain.connect(this.masterGain);
+      this.musicGain.connect(this.musicFilter);
+      this.musicFilter.connect(this.masterGain);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -73,6 +59,8 @@ export class RetroAudio {
 
   setTempo(bpm) {
     this.tempoBpm = Math.max(120, Math.min(176, bpm));
+    // Gentle speed scaling relative to baseline 132 BPM so Bossa/Samba grooves stay musical
+    this.speedScale = Math.max(0.95, Math.min(1.25, this.tempoBpm / 132));
   }
 
   setSfxEnabled(enabled) {
@@ -84,7 +72,15 @@ export class RetroAudio {
     if (!this.musicEnabled || !this.ctx || this.musicPlaying) return;
     this.musicPlaying = true;
     this.stepIndex = 0;
+    this.songLoops = 0;
     this._scheduleStep();
+  }
+
+  nextSong() {
+    if (SONGS.length <= 1) return;
+    this.songIndex = (this.songIndex + 1) % SONGS.length;
+    this.songLoops = 0;
+    this.stepIndex = 0;
   }
 
   stopMusic() {
@@ -95,22 +91,97 @@ export class RetroAudio {
     }
   }
 
+  _playPerc(kind) {
+    if (!this.ctx || !this.musicGain) return;
+    if (kind === 'r') {
+      // Dry woody Bossa rim-click (bandpass noise burst — zero high-pitched chirp)
+      this._filteredNoise(0.018, 0.055, 'bandpass', 1450, 2.5, this.musicGain);
+    } else if (kind === 's') {
+      // Soft cabasa shaker tick
+      this._filteredNoise(0.016, 0.016, 'highpass', 3600, 0.7, this.musicGain);
+    }
+  }
+
+  _filteredNoise(duration, volume, filterType, freq, q, dest) {
+    if (!this.ctx || !dest) return;
+    const now = this.ctx.currentTime;
+    const sampleCount = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
+    const buffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freq, now);
+    filter.Q.setValueAtTime(q, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    src.start(now);
+  }
+
   _scheduleStep() {
     if (!this.musicPlaying || !this.musicEnabled || !this.ctx) return;
-    const stepMs = (60 / this.tempoBpm / 2) * 1000; // 8th-note steps
+    const song = this.getCurrentSong();
+    const effectiveBpm = song.baseBpm * this.speedScale;
+    const stepSec = 60 / effectiveBpm / 2; // 8th-note duration in seconds
+    const stepMs = stepSec * 1000;
 
     if (this.ctx.state === 'running' && this.musicEnabled) {
-      const mNote = MELODY[this.stepIndex % MELODY.length];
-      const bNote = BASS[this.stepIndex % BASS.length];
-      if (mNote && NOTE_FREQ[mNote]) {
-        this._tone(NOTE_FREQ[mNote], 'square', 0.13, 0.14, 0, null, false, this.musicGain);
+      const idx = this.stepIndex % song.length;
+      const m = song.melody[idx];
+      const ch = song.chords[idx];
+      const b = song.bass[idx];
+      const p = song.perc ? song.perc[idx] : null;
+
+      // 1. Lead melody (warm mid-register NES/C64 square wave with note-length sustain)
+      if (m && NOTE_FREQ[m.note]) {
+        const dur = Math.max(0.09, m.len * stepSec * 0.9);
+        this._tone(NOTE_FREQ[m.note], 'square', dur, 0.14, 0, null, m.len >= 2, this.musicGain);
       }
-      if (bNote && NOTE_FREQ[bNote]) {
-        this._tone(NOTE_FREQ[bNote], 'triangle', 0.15, 0.22, 0, null, false, this.musicGain);
+
+      // 2. Syncopated Bossa chord comping (soft warm triangle triad)
+      if (ch && ch.notes) {
+        const dur = Math.max(0.08, ch.len * stepSec * 0.65);
+        for (let i = 0; i < ch.notes.length; i++) {
+          const freq = NOTE_FREQ[ch.notes[i]];
+          if (freq) {
+            this._tone(freq, 'triangle', dur, 0.065, i * 0.007, null, false, this.musicGain);
+          }
+        }
+      }
+
+      // 3. Warm Bossa bass (triangle channel)
+      if (b && NOTE_FREQ[b.note]) {
+        const dur = Math.max(0.09, b.len * stepSec * 0.85);
+        this._tone(NOTE_FREQ[b.note], 'triangle', dur, 0.24, 0, null, b.len >= 2, this.musicGain);
+      }
+
+      // 4. Subtle chiptune shaker & rimshot clave
+      if (p) {
+        this._playPerc(p);
       }
     }
 
-    this.stepIndex = (this.stepIndex + 1) % MELODY.length;
+    this.stepIndex++;
+    if (this.stepIndex >= song.length) {
+      this.stepIndex = 0;
+      this.songLoops++;
+      if (SONGS.length > 1 && this.songLoops >= (song.loopsBeforeRotate || 2)) {
+        this.songIndex = (this.songIndex + 1) % SONGS.length;
+        this.songLoops = 0;
+      }
+    }
+
     this.stepTimer = setTimeout(() => this._scheduleStep(), stepMs);
   }
 
@@ -142,8 +213,9 @@ export class RetroAudio {
     osc.stop(now + duration + 0.02);
   }
 
-  _noise(duration, volume = 0.2, delay = 0) {
+  _noise(duration, volume = 0.2, delay = 0, dest = null) {
     if (!this.ctx || !this.masterGain) return;
+    const targetNode = dest || this.masterGain;
     const now = this.ctx.currentTime + delay;
     const sampleCount = Math.floor(this.ctx.sampleRate * duration);
     const buffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
@@ -159,7 +231,7 @@ export class RetroAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     src.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(targetNode);
     src.start(now);
   }
 
