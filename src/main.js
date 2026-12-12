@@ -118,7 +118,9 @@ class TextrixApp {
     this.screen = 'menu'; // 'menu' | 'playing' | 'tutorial'
     this.paused = false;
     this.autoPaused = false;
+    this.musicInterruptedByBlur = false;
     this.confirmQuit = false;
+    this.gameOverTimer = 0;
     this.renderSkipped = false;
     this.tutorial = null;
 
@@ -212,12 +214,10 @@ class TextrixApp {
               if (winnerIdx !== null && this.boards[winnerIdx]) {
                 this.boards[winnerIdx].endRoundWipe();
               }
-              this.audio.stopMusic();
               this._announce(`Player ${this.versus.winner + 1} wins!`);
             } else {
               saveHighScore(langCode, this.boards[0].score);
               this.menuState.highScore = loadHighScore(langCode);
-              this.audio.stopMusic();
               this._announce(`Game over. Final score ${this.boards[0].score}.`);
             }
           },
@@ -226,9 +226,13 @@ class TextrixApp {
       }
 
       this.screen = 'playing';
+      this.renderer.menuUrlHover = false;
+      this.canvas.style.cursor = '';
       this.paused = false;
       this.autoPaused = false;
+      this.musicInterruptedByBlur = false;
       this.confirmQuit = false;
+      this.gameOverTimer = 0;
       this.menuState.loading = false;
       this.audio.setTempo(132);
       this._resizeCanvas();
@@ -251,9 +255,11 @@ class TextrixApp {
     this.tutorial = null;
     this.paused = false;
     this.autoPaused = false;
+    this.musicInterruptedByBlur = false;
     this.confirmQuit = false;
+    this.gameOverTimer = 0;
     if (this.menuState.music && this.audio.musicEnabled) {
-      this.audio.playMenuMusic();
+      this.audio.playMenuMusic({ pickRandom: true });
     } else {
       this.audio.stopMusic();
     }
@@ -271,8 +277,11 @@ class TextrixApp {
     const langPack = LANGUAGES[langCode];
     this.tutorial = new TutorialController(langPack, dictEntry.words);
     this.screen = 'tutorial';
+    this.renderer.menuUrlHover = false;
+    this.canvas.style.cursor = '';
     this.paused = false;
     this.autoPaused = false;
+    this.musicInterruptedByBlur = false;
     this.confirmQuit = false;
     if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
       this.audio.playMenuMusic();
@@ -304,27 +313,33 @@ class TextrixApp {
 
   _setAutoPaused(shouldPause) {
     if (shouldPause) {
-      if (this.screen === 'menu' || this.screen === 'tutorial') {
+      if (this.screen === 'menu' || this.screen === 'tutorial' || this._isRoundEnded()) {
+        if (this.audio.musicPlaying) {
+          this.musicInterruptedByBlur = true;
+        }
         this.audio.stopMusic();
         return;
       }
-      if (this.screen !== 'playing' || this.paused || this.autoPaused || this._isRoundEnded()) return;
+      if (this.screen !== 'playing' || this.paused || this.autoPaused) return;
       this.autoPaused = true;
       this.audio.stopMusic();
       this.inputs[0].reset();
       this.inputs[1].reset();
       this._render(0);
     } else {
-      if (this.screen === 'menu' || this.screen === 'tutorial') {
-        if (this.menuState.music && this.audio.musicEnabled) {
-          this.audio.playMenuMusic();
+      if (this.screen === 'menu' || this.screen === 'tutorial' || this._isRoundEnded()) {
+        if (this.musicInterruptedByBlur) {
+          this.musicInterruptedByBlur = false;
+          if (this.menuState.music && this.audio.musicEnabled) {
+            this.audio.startMusic();
+          }
         }
         return;
       }
       if (!this.autoPaused) return;
       this.autoPaused = false;
       this.lastTimestamp = performance.now();
-      if (this.screen === 'playing' && !this.paused && !this._isRoundEnded() && this.menuState.music && this.audio.musicEnabled) {
+      if (this.screen === 'playing' && !this.paused && this.menuState.music && this.audio.musicEnabled) {
         this.audio.startMusic();
       } else {
         this.audio.stopMusic();
@@ -334,13 +349,14 @@ class TextrixApp {
 
   _toggleMusic() {
     this.audio.unlock();
+    this.musicInterruptedByBlur = false;
     const next = !this.audio.musicEnabled;
     this.audio.setMusicEnabled(next);
     this.menuState.music = next;
     if (next) {
       if (this.screen === 'menu' || this.screen === 'tutorial') {
         this.audio.playMenuMusic();
-      } else if (this.screen === 'playing' && !this.paused && !this.autoPaused && !this._isRoundEnded()) {
+      } else if (this.screen === 'playing' && !this.paused && !this.autoPaused) {
         this.audio.startMusic();
       }
     }
@@ -462,7 +478,7 @@ class TextrixApp {
         if (this.menuState.cursor < 3) this._adjustMenuOption(this.menuState.cursor, -1, false);
       } else if (code === 'ArrowRight') {
         if (this.menuState.cursor < 3) this._adjustMenuOption(this.menuState.cursor, 1, false);
-      } else if (code === 'Enter' || code === 'Space') {
+      } else if (code === 'Enter') {
         this.audio.playSfx('menuSelect');
         if (this.menuState.cursor === 3) {
           this._startTutorial();
@@ -495,7 +511,7 @@ class TextrixApp {
     }
 
     // Playing screen global keys
-    if (code === 'KeyP') {
+    if (code === 'KeyP' || (code === 'Space' && !this._isRoundEnded())) {
       this._togglePause();
       return;
     }
@@ -519,7 +535,7 @@ class TextrixApp {
     }
 
     if (this._isRoundEnded()) {
-      if (code === 'Enter' || code === 'Space') {
+      if (code === 'Enter') {
         this.audio.playSfx('menuSelect');
         this._startGame(false);
       }
@@ -577,34 +593,6 @@ class TextrixApp {
     }
   }
 
-  _handleCanvasClick(e) {
-    this.audio.unlock();
-    if (this.screen !== 'menu') return;
-    if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
-      this.audio.playMenuMusic();
-    }
-    const rect = this.canvas.getBoundingClientRect();
-    const lx = ((e.clientX - rect.left) / rect.width) * this.canvas.width;
-    const ly = ((e.clientY - rect.top) / rect.height) * this.canvas.height;
-
-    for (const hb of this.renderer.menuHitboxes) {
-      if (lx >= hb.x && lx <= hb.x + hb.w && ly >= hb.y && ly <= hb.y + hb.h) {
-        if (hb.id === 'start') {
-          this.audio.playSfx('menuSelect');
-          this._startGame(true);
-        } else if (hb.id === 'tutorial') {
-          this.menuState.cursor = 3;
-          this.audio.playSfx('menuSelect');
-          this._startTutorial();
-        } else {
-          this.menuState.cursor = hb.index;
-          this._selectMenuValue(hb.index, hb.value);
-        }
-        break;
-      }
-    }
-  }
-
   _pollGamepads() {
     if (this.screen !== 'playing' || this.paused || this.autoPaused || this._isRoundEnded()) return;
     if (!navigator.getGamepads) return;
@@ -635,11 +623,34 @@ class TextrixApp {
     }
   }
 
+  _isOverMenuUrl(e) {
+    if (this.screen !== 'menu') return false;
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    const lx = ((e.clientX - rect.left) / rect.width) * this.canvas.width;
+    const ly = ((e.clientY - rect.top) / rect.height) * this.canvas.height;
+    const u = this.renderer.menuUrlRect;
+    return lx >= u.x && lx <= u.x + u.w && ly >= u.y && ly <= u.y + u.h;
+  }
+
   _bindEvents() {
     window.addEventListener('keydown', (e) => this._handleKeyDown(e));
     window.addEventListener('keyup', (e) => this._handleKeyUp(e));
     window.addEventListener('resize', () => this._resizeCanvas());
-    this.canvas.addEventListener('click', (e) => this._handleCanvasClick(e));
+    this.canvas.addEventListener('mousemove', (e) => {
+      const over = this._isOverMenuUrl(e);
+      this.renderer.menuUrlHover = over;
+      this.canvas.style.cursor = over ? 'pointer' : '';
+    });
+    this.canvas.addEventListener('mouseleave', () => {
+      this.renderer.menuUrlHover = false;
+      this.canvas.style.cursor = '';
+    });
+    this.canvas.addEventListener('click', (e) => {
+      if (this._isOverMenuUrl(e)) {
+        window.open(this.renderer.menuUrlRect.url, '_blank', 'noopener,noreferrer');
+      }
+    });
 
     // Silently pause when tab/window loses focus and immediately resume when focus returns
     document.addEventListener('visibilitychange', () => {
@@ -691,6 +702,15 @@ class TextrixApp {
       return;
     }
     if (this.screen !== 'playing' || this.paused || this.autoPaused) return;
+    if (this._isRoundEnded()) {
+      this.gameOverTimer += dt;
+      if (this.gameOverTimer >= 15) {
+        this._returnToMenu();
+        return;
+      }
+    } else {
+      this.gameOverTimer = 0;
+    }
     this._pollGamepads();
 
     if (this.menuState.mode === 2) {

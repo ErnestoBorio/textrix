@@ -31,8 +31,12 @@ async function run() {
   // 1. Dictionary decompression & language rules (frequency-filtered real words)
   const en = await loadDictionary('en');
   const es = await loadDictionary('es');
+  const pt = await loadDictionary('pt');
+  const fr = await loadDictionary('fr');
   assert.ok(en.words.size > 20000, 'EN dict loaded');
   assert.ok(es.words.size > 20000, 'ES dict loaded');
+  assert.ok(pt.words.size > 20000, 'PT dict loaded');
+  assert.ok(fr.words.size > 20000, 'FR dict loaded');
   assert.equal(en.words.has('START'), true);
   assert.equal(en.words.has('FIST'), true);
   assert.equal(en.words.has('AT'), false, 'No 2-letter words');
@@ -49,7 +53,56 @@ async function run() {
   assert.equal([...es.words].some((w) => w.includes('W')), false, 'No W words in Spanish dictionary');
   assert.equal(LANGUAGES.es.letterWeights.W, undefined, 'W excluded from Spanish letter bag');
   assert.equal(LANGUAGES.es.rareLetters.includes('W'), false, 'W excluded from Spanish rare letters');
-  console.log('PASS: Dictionary decompression & EN/ES rules');
+
+  // Portuguese rules (accents/tildes folded, Ç preserved, no K/W/Y)
+  assert.equal(pt.words.has('CORAÇAO'), true, 'Portuguese preserves Ç and folds tilde');
+  assert.equal(pt.words.has('FORÇA'), true, 'Portuguese Ç word included');
+  assert.equal(pt.words.has('AÇO'), true, 'Portuguese 3-letter Ç word included');
+  assert.equal(pt.words.has('NAO'), true, 'Portuguese tilde folded to base vowel');
+  assert.equal(pt.words.has('AGUA'), true, 'Portuguese accent folded to base vowel');
+  assert.equal(LANGUAGES.pt.letterWeights['Ç'] > 0, true, 'Ç included in Portuguese letter bag');
+  assert.equal(LANGUAGES.pt.letterWeights.K, undefined, 'K excluded from Portuguese letter bag');
+  assert.equal(LANGUAGES.pt.letterWeights.W, undefined, 'W excluded from Portuguese letter bag');
+  assert.equal(LANGUAGES.pt.letterWeights.Y, undefined, 'Y excluded from Portuguese letter bag');
+
+  // French rules (accents/circumflexes/diaereses folded, œ->oe, Ç preserved)
+  assert.equal(fr.words.has('FRANÇAIS'), true, 'French preserves Ç');
+  assert.equal(fr.words.has('GARÇON'), true, 'French GARÇON included');
+  assert.equal(fr.words.has('FAÇON'), true, 'French FAÇON included');
+  assert.equal(fr.words.has('LEÇON'), true, 'French LEÇON included');
+  assert.equal(fr.words.has('REÇU'), true, 'French REÇU included');
+  assert.equal(fr.words.has('COEUR'), true, 'French ligature œ folded to OE');
+  assert.equal(fr.words.has('ETE'), true, 'French accents folded to plain vowel');
+  assert.equal(LANGUAGES.fr.letterWeights['Ç'] > 0, true, 'Ç included in French letter bag');
+
+  // Verify wildcard (*) resolves to Ç in Portuguese & French
+  {
+    const gPt = emptyGrid();
+    gPt[19][0] = makeCell('D', 'I');
+    gPt[19][1] = makeCell('A', 'O');
+    gPt[19][2] = makeCell('N', 'T');
+    gPt[19][3] = makeCell('*', 'S');
+    gPt[19][4] = makeCell('A', 'Z');
+    const ptWild = evaluateBoard(gPt, new Set(['19,3']), pt.words, LANGUAGES.pt, 1, 1);
+    assert.equal(ptWild.matchedWords[0]?.word, 'DANÇA', 'Wildcard resolves to Ç in Portuguese');
+
+    const gFr = emptyGrid();
+    gFr[19][0] = makeCell('L', 'I');
+    gFr[19][1] = makeCell('E', 'O');
+    gFr[19][2] = makeCell('*', 'T');
+    gFr[19][3] = makeCell('O', 'S');
+    gFr[19][4] = makeCell('N', 'Z');
+    const frWild = evaluateBoard(gFr, new Set(['19,2']), fr.words, LANGUAGES.fr, 1, 1);
+    assert.equal(frWild.matchedWords[0]?.word, 'LEÇON', 'Wildcard resolves to Ç in French');
+  }
+
+  // Verify every seed word across all 4 languages exists in its dictionary
+  for (const [code, dict] of [['en', en], ['es', es], ['pt', pt], ['fr', fr]]) {
+    for (const w of [...LANGUAGES[code].seedWords3, ...LANGUAGES[code].seedWords4]) {
+      assert.equal(dict.words.has(w), true, `Seed word ${w} must exist in ${code} dictionary`);
+    }
+  }
+  console.log('PASS: Dictionary decompression & EN/ES/PT/FR rules (incl. Ç & wildcards)');
 
   // 2. Vertical 2-block falling pieces, upcoming queue & starting rows up to 2 lines tall
   {
@@ -276,38 +329,74 @@ async function run() {
   }
   console.log('PASS: All 8 directions (orthogonal + diagonal, forward & backward) + palindromes');
 
-  // 9. Vertical 2-block piece flip with Up (3D Z-axis flip animation & no column swaps)
+  // 9. 4-way 90-degree rotation, right-wall kick & uneven-terrain split gravity
   {
     const sfxLog = [];
     const board = new Board(0, LANGUAGES.en, en.words, { onSfx: (name) => sfxLog.push(name) });
-    assert.equal(board.swaps, undefined, 'Column swap charges removed in 2piece mode');
-
-    board.activePiece.cells[0] = { dx: 0, dy: 0, letter: 'C', colorId: 'I', wildcard: false, cursed: false };
-    board.activePiece.cells[1] = { dx: 0, dy: 1, letter: 'A', colorId: 'Z', wildcard: false, cursed: false };
-    assert.equal(board.flipActivePiece(), true, 'Up flips the two stacked letters');
-    assert.equal(board.activePiece.cells[0].letter, 'A', 'Bottom letter moved to top');
-    assert.equal(board.activePiece.cells[0].colorId, 'Z', 'Bottom color moved to top');
-    assert.equal(board.activePiece.cells[1].letter, 'C', 'Top letter moved to bottom');
-    assert.equal(board.activePiece.cells[1].colorId, 'I', 'Top color moved to bottom');
-    assert.equal(board.activePiece.flipAnim, 1.0, 'Triggers 3D Z-axis flip animation');
-    assert.equal(sfxLog[sfxLog.length - 1], 'rotate', 'Flip triggers rotate SFX');
-
-    board.update(0.1);
-    assert.ok(board.activePiece.flipAnim > 0 && board.activePiece.flipAnim < 1, 'Flip animation progresses smoothly');
-    board.update(0.2);
-    assert.equal(board.activePiece.flipAnim, 0, 'Flip animation finishes cleanly');
-
-    // Flipping + locking places both blocks with their swapped letters & colors
     board.grid = emptyGrid();
-    board.grid[19][3] = makeCell('T', 'O');
+    assert.equal(board.swaps, undefined, 'Column swap charges removed');
+
     board.activePiece.x = 3;
-    board.activePiece.y = 17 * TILE;
-    board.flipActivePiece(); // back to C (top, row 17) over A (bottom, row 18) over T (row 19) -> vertical CAT!
+    board.activePiece.y = 4 * TILE;
+    board.activePiece.rotation = 0;
+    board.activePiece.cells = [
+      { dx: 0, dy: 0, letter: 'A', colorId: 'I', wildcard: false, cursed: false },
+      { dx: 0, dy: 1, letter: 'B', colorId: 'Z', wildcard: false, cursed: false },
+    ];
+
+    // 1st press (rot 1): horizontal B | A
+    assert.equal(board.rotateActivePiece(), true);
+    assert.equal(board.activePiece.rotation, 1);
+    assert.deepEqual(board.activePiece.cells.map((c) => [c.letter, c.dx, c.dy]), [['A', 1, 1], ['B', 0, 1]]);
+    assert.equal(board.activePiece.rotAnim, 1.0);
+    assert.equal(sfxLog[sfxLog.length - 1], 'rotate');
+
+    board.update(0.05);
+    assert.ok(board.activePiece.rotAnim > 0 && board.activePiece.rotAnim < 1, 'Rotation animation progresses smoothly');
+    board.update(0.1);
+    assert.equal(board.activePiece.rotAnim, 0, 'Rotation animation finishes cleanly');
+
+    // 2nd press (rot 2): vertical B over A
+    assert.equal(board.rotateActivePiece(), true);
+    assert.equal(board.activePiece.rotation, 2);
+    assert.deepEqual(board.activePiece.cells.map((c) => [c.letter, c.dx, c.dy]), [['A', 0, 1], ['B', 0, 0]]);
+
+    // 3rd press (rot 3): horizontal A | B
+    assert.equal(board.rotateActivePiece(), true);
+    assert.equal(board.activePiece.rotation, 3);
+    assert.deepEqual(board.activePiece.cells.map((c) => [c.letter, c.dx, c.dy]), [['A', 0, 1], ['B', 1, 1]]);
+
+    // 4th press (rot 0): back to vertical A over B
+    assert.equal(board.rotateActivePiece(), true);
+    assert.equal(board.activePiece.rotation, 0);
+    assert.deepEqual(board.activePiece.cells.map((c) => [c.letter, c.dx, c.dy]), [['A', 0, 0], ['B', 0, 1]]);
+
+    // Right-wall kick: rotating vertical at rightmost col (COLS - 1) kicks left by 1
+    board.activePiece.x = COLS - 1;
+    assert.equal(board.rotateActivePiece(), true, 'Wall kick allows horizontal rotation against right wall');
+    assert.equal(board.activePiece.x, COLS - 2);
+    assert.equal(sfxLog[sfxLog.length - 1], 'kick');
+
+    // Uneven terrain overhang: horizontal [X, T] stays perched where it landed (Tetris-style bridge, defying gravity)
+    board.grid = emptyGrid();
+    board.grid[17][0] = makeCell('X', 'O');
+    board.grid[18][0] = makeCell('Z', 'O');
+    board.grid[19][0] = makeCell('Q', 'O');
+    board.activePiece = {
+      type: 'I', size: 2, rotation: 3, x: 0, y: 15 * TILE,
+      cells: [
+        { dx: 0, dy: 1, letter: 'X', colorId: 'O', wildcard: false, cursed: false },
+        { dx: 1, dy: 1, letter: 'T', colorId: 'I', wildcard: false, cursed: false },
+      ],
+      isCursed: false, grounded: true, lockTimer: 0, lockResets: 0, softDropHoldTime: 0, rotAnim: 0,
+    };
     board._lockActivePiece();
-    assert.equal(board.state, 'clearing', 'Vertical 2-block piece completes CAT on lock');
-    assert.equal(board.recentWords[0].word, 'CAT');
+    assert.equal(board.state, 'playing', 'No split-drop cascade on lock');
+    assert.equal(board.grid[16][0]?.letter, 'X', 'Supported half stays at (16, 0)');
+    assert.equal(board.grid[16][1]?.letter, 'T', 'Unsupported half stays perched at (16, 1) defying gravity');
+    assert.equal(board.grid[19][1], null, 'Space underneath overhang remains empty');
   }
-  console.log('PASS: Vertical 2-block piece Z-axis flip & independent cell colors');
+  console.log('PASS: 4-way 90-degree piece rotation, wall kicks & Tetris-style overhangs');
 
   // 10. Touchdown metallic sound & strict <= 0.5s lock wiggle cap (no infinite sliding)
   {
@@ -318,9 +407,10 @@ async function run() {
     board.activePiece.y = (ROWS - 2) * TILE - 1;
     const origPiece = board.activePiece;
 
-    // Touch down
+    // Low-speed normal gravity touchdown: no heavy thud or shake
     board.update(0.1);
-    assert.equal(sfxLog.includes('land'), true, 'Fires subtle land SFX on touchdown');
+    assert.equal(sfxLog.includes('land'), false, 'No heavy land thud at low falling speed');
+    assert.equal(origPiece.landShake, 0, 'No piece shake at low falling speed');
     assert.equal(board.activePiece, origPiece, 'Still has brief wiggle space right after touchdown');
 
     // Wiggle left & right repeatedly over 0.4s -> MUST lock within 0.5s total!
@@ -330,16 +420,24 @@ async function run() {
     }
     assert.notEqual(board.activePiece, origPiece, 'Piece locked firmly within <= 0.5s despite horizontal wiggles');
 
-    // While holding Down, lock delay is 0.15s
+    // High-speed soft-drop touchdown: fires heavy land thud & triggers shake, locks at 0.15s
+    board.grid = emptyGrid();
+    board.activePiece.x = 4;
+    board.activePiece.y = (ROWS - 2) * TILE - 20;
+    const fastPiece = board.activePiece;
+    board.setSoftDrop(true);
+    board.update(0.2); // accelerate past LAND_IMPACT_MIN_SPEED and hit floor
+    assert.equal(sfxLog.includes('land'), true, 'Fires heavy land thud on high-speed impact');
+    assert.ok(fastPiece.landShake > 0, 'Triggers impact shake on high-speed impact');
+
     board.grid = emptyGrid();
     board.activePiece.x = 4;
     board.activePiece.y = (ROWS - 2) * TILE - 1;
-    const fastPiece = board.activePiece;
-    board.setSoftDrop(true);
+    const lockPiece = board.activePiece;
     board.update(0.1);
-    assert.equal(board.activePiece, fastPiece, 'Not locked yet at 0.10s while holding Down');
+    assert.equal(board.activePiece, lockPiece, 'Not locked yet at 0.10s while holding Down');
     board.update(0.06);
-    assert.notEqual(board.activePiece, fastPiece, 'Locks at 0.15s while holding Down');
+    assert.notEqual(board.activePiece, lockPiece, 'Locks at 0.15s while holding Down');
     board.setSoftDrop(false);
   }
   console.log('PASS: Touchdown land SFX & strict <= 0.5s lock wiggle cap');
@@ -585,6 +683,22 @@ async function run() {
     };
     board._lockActivePiece();
     assert.equal(board.dangerRow, DANGER_MAX_ROW, 'Danger bar caps cleanly at DANGER_MAX_ROW');
+
+    // Landing a block ON dangerRow=1 in spawn column 4 does NOT cause false spawn-collision Game Over
+    const b1 = new Board(0, LANGUAGES.en, en.words);
+    b1.grid = emptyGrid();
+    for (let r = 2; r < ROWS; r++) b1.grid[r][4] = makeCell('Q', 'I');
+    b1.activePiece = {
+      type: 'I', size: 2, rotation: 3, x: 3, y: 0,
+      cells: [
+        { dx: 0, dy: 1, letter: 'X', colorId: 'O', wildcard: false, cursed: false },
+        { dx: 1, dy: 1, letter: 'Z', colorId: 'O', wildcard: false, cursed: false },
+      ],
+      isCursed: false, grounded: true, lockTimer: 0, lockResets: 0, softDropHoldTime: 0, rotAnim: 0,
+    };
+    b1._lockActivePiece();
+    assert.equal(b1.state, 'playing', 'Landing ON dangerRow=1 in col 4 must NOT trigger premature Game Over');
+    assert.equal(b1.activePiece.y, -TILE, 'Next piece enters from buffer row -1 when row 1 col 4 is occupied');
 
     // Landing a block ON current dangerRow itself is NOT game over yet
     const curDanger = board.dangerRow;

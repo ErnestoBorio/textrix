@@ -152,8 +152,8 @@ export class TutorialController {
     const b = this.board;
     b.boardTime += dt;
 
-    if (b.activePiece && b.activePiece.flipAnim > 0) {
-      b.activePiece.flipAnim = Math.max(0, b.activePiece.flipAnim - dt / 0.18);
+    if (b.activePiece && b.activePiece.rotAnim > 0) {
+      b.activePiece.rotAnim = Math.max(0, b.activePiece.rotAnim - dt / 0.11);
     }
     if (b.activePiece && b.activePiece.wildcardMorph > 0) {
       b.activePiece.wildcardMorph = Math.max(0, b.activePiece.wildcardMorph - dt / 0.42);
@@ -226,35 +226,32 @@ export class TutorialController {
         },
       },
 
-      // 3. Flipping Letters (Up)
+      // 3. Rotating Piece (Up)
       {
-        title: 'FLIP LETTERS (↑)',
+        title: 'ROTATE PIECE (↑)',
         lines: [
-          'PRESS ↑ TO FLIP THE',
-          'TWO LETTERS SO EITHER',
-          'ONE LANDS ON TOP OR',
-          'ON THE BOTTOM.',
+          'PRESS ↑ TO ROTATE THE',
+          'PIECE.',
+          'DROP IT VERTICALLY OR',
+          'HORIZONTALLY!',
         ],
-        spotlights: [cellRect(3, 4, 2, 1, 5)],
-        balloon: { x: 46, y: 96, w: 228, dir: 'up', tx: BOARD_X + 4.5 * TILE, ty: BOARD_Y + 5 * TILE + 5 },
+        spotlights: [cellRect(3, 3, 2, 2, 5)],
+        balloon: { x: 46, y: 96, w: 228, dir: 'up', tx: BOARD_X + 4 * TILE, ty: BOARD_Y + 5 * TILE + 5 },
         setup: (b) => {
           populateBaseRows(b.grid, [
             [['S', 'I'], ['A', 'O'], ['R', 'T'], ['N', 'S'], ['D', 'Z'], ['L', 'J'], ['P', 'L'], ['M', 'I']],
             [['T', 'S'], null, ['E', 'I'], ['O', 'L'], null, ['A', 'T'], ['R', 'O'], null],
           ]);
           b.activePiece = {
-            type: 'Z', size: 2, rotation: 0, x: 4, y: 3 * TILE,
+            type: 'Z', size: 2, rotation: 0, x: 3, y: 3 * TILE,
             cells: makeQueuePiece('T', 'Z', 'C', 'I').cells,
-            isCursed: false, flipAnim: 1.0, wildcardMorph: 0,
+            isCursed: false, rotAnim: 0, rotFromOffsets: null, wildcardMorph: 0,
           };
         },
         animate: (b, _dt, ctrl) => {
-          if (ctrl.animCycleTimer >= 1.25 && b.activePiece) {
+          if (ctrl.animCycleTimer >= 0.9 && b.activePiece) {
             ctrl.animCycleTimer = 0;
-            const c = b.activePiece.cells;
-            [c[0].letter, c[1].letter] = [c[1].letter, c[0].letter];
-            [c[0].colorId, c[1].colorId] = [c[1].colorId, c[0].colorId];
-            b.activePiece.flipAnim = 1.0;
+            b.rotateActivePiece();
           }
         },
       },
@@ -362,17 +359,9 @@ export class TutorialController {
         balloon: { x: 42, y: 36, w: 236, dir: 'down', tx: BOARD_X + 3 * TILE, ty: BOARD_Y + 18 * TILE - 2 },
         setup: (b) => {
           populateBaseRows(b.grid, [
-            [['P', 'T'], ['W', 'I'], ['A', 'O'], ['T', 'S'], ['E', 'Z'], ['R', 'J'], ['N', 'L'], ['B', 'O']],
-            [['M', 'J'], ['Q', 'Z'], ['X', 'T'], ['K', 'L'], ['V', 'O'], ['Z', 'S'], ['G', 'I'], null],
+            [['P', 'J'], ['W', 'I'], ['A', 'I'], ['T', 'I'], ['E', 'I'], ['R', 'I'], ['N', 'J'], ['B', 'S']],
+            [['M', 'J'], ['Q', 'J'], ['X', 'J'], ['K', 'J'], ['V', 'J'], ['Z', 'J'], ['G', 'J'], null],
           ]);
-          const blasted = new Set([
-            '19,0', '19,6', '18,0', '18,1', '18,2', '18,3', '18,4', '18,5', '18,6',
-          ]);
-          b.state = 'clearing';
-          b.pendingClear = {
-            clearSet: blasted,
-            blastSet: blasted,
-          };
           b.popups = [{
             text: 'WATER +240',
             subtext: 'BLAST+! WILD!',
@@ -384,6 +373,31 @@ export class TutorialController {
             maxAge: 99,
             color: '#a8ff78',
           }];
+        },
+        animate: (b, dt, ctrl) => {
+          const blastCoords = [
+            [19, 0], [19, 6],
+            [18, 0], [18, 1], [18, 2], [18, 3], [18, 4], [18, 5], [18, 6],
+          ];
+          const phase = Math.floor(ctrl.stepTime / 0.45) % 2;
+          const prevPhase = Math.floor(Math.max(0, ctrl.stepTime - dt) / 0.45) % 2;
+          const blastColor = phase === 0 ? 'L' : 'J';
+          for (const [r, c] of blastCoords) {
+            if (b.grid[r][c]) b.grid[r][c].colorId = blastColor;
+          }
+          if (phase === 0 && prevPhase !== 0) {
+            for (const [r, c] of blastCoords) {
+              b.particles.push({
+                x: (c + 0.5) * TILE,
+                y: (r + 0.5) * TILE,
+                vx: (c - 3) * 10 + (Math.random() - 0.5) * 14,
+                vy: -28 - Math.random() * 20,
+                age: 0,
+                maxAge: 0.38,
+                color: Math.random() < 0.5 ? '#ffaa33' : '#ffe066',
+              });
+            }
+          }
         },
       },
 
@@ -461,7 +475,7 @@ export class TutorialController {
       {
         title: 'THE DANGER LINE',
         lines: [
-          'DROPS EVERY 30 LETTERS',
+          'DROPS EVERY 50 LETTERS',
           'AND ALARMS WHEN CLOSE.',
           'CROSS THIS LINE AND',
           "IT'S GAME OVER!",
@@ -492,7 +506,7 @@ export class TutorialController {
       {
         title: 'HUD & 2P VS',
         lines: [
-          '8 WORDS = LEVEL UP',
+          '10 WORDS = LEVEL UP',
           '(FASTER + HIGHER PTS)',
           'IN 2P VS, 4+ WORDS',
           'SEND CURSES & LINES',
@@ -505,7 +519,7 @@ export class TutorialController {
         balloon: { x: 10, y: 138, w: 198, dir: 'right', tx: 216, ty: 184 },
         setup: (b) => {
           b.level = 3;
-          b.wordsCount = 19;
+          b.wordsCount = 24;
           b.maxChain = 3;
           b.score = 4820;
           b.longestWord = 'WATER';

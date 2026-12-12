@@ -52,7 +52,6 @@ body {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   outline: none;
-  cursor: pointer;
 }
 
 #game-canvas:focus-visible {
@@ -109,6 +108,21 @@ body {
   color: #120d00;
   font-weight: 700;
   font-size: 11px;
+}
+
+.debug-btn {
+  padding: 2px 6px;
+  background: #1b2642;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.debug-btn:hover {
+  background: #283862;
+  color: #ffffff;
 }
 
 .debug-metrics {

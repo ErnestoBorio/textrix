@@ -62,6 +62,77 @@ const LANGUAGE_RULES = {
       return w.toUpperCase();
     },
   },
+  pt: {
+    sourceFile: 'pt_palavras.txt',
+    freqFile: 'pt_freq_50k.txt',
+    format: 'lines',
+    minFreq3: 1200,
+    minFreq4Plus: 100,
+    allowlist: [
+      'AÇO', 'BAU', 'CEU', 'CHA', 'COR', 'CRU', 'DOR', 'ELO', 'FIM', 'GAS',
+      'GIZ', 'GOL', 'LAR', 'LEI', 'LUA', 'LUZ', 'MAE', 'MAO', 'MAR', 'MEL',
+      'MES', 'NAO', 'OVO', 'PAI', 'PAO', 'PAZ', 'REI', 'RIO', 'RUA', 'SAL',
+      'SOL', 'SOM', 'SUL', 'UVA', 'VEU', 'VEZ', 'VOO', 'VOZ', 'ZEN',
+    ],
+    denylist: [
+      'ANA', 'DUM', 'EVA', 'GIL', 'HUM', 'ICE', 'LAS', 'LES', 'LOS', 'PAS',
+      'SOS', 'SUB', 'SUE',
+    ],
+    transform(raw, isDict = false) {
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+      // Skip proper nouns & acronyms capitalized in br-utf8.txt
+      if (isDict && trimmed !== trimmed.toLowerCase()) return null;
+      let w = trimmed.toLowerCase();
+      // Exclude non-native Portuguese letters K, W, Y
+      if (/[kwy]/.test(w)) return null;
+      // Preserve Ç while folding acute/grave/circumflex/tilde/diaeresis to base vowels
+      w = w
+        .replace(/ç/g, '\uE000')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\uE000/g, 'ç');
+      if (!/^[a-zç]+$/.test(w)) return null;
+      return w.toUpperCase();
+    },
+  },
+  fr: {
+    sourceFile: 'fr_words.json',
+    freqFile: 'fr_freq_50k.txt',
+    format: 'json',
+    minFreq3: 1200,
+    minFreq4Plus: 100,
+    allowlist: [
+      'AIL', 'AIR', 'AME', 'AMI', 'ANE', 'ARC', 'ART', 'AXE', 'BAL', 'BEC',
+      'BLE', 'BOL', 'BON', 'BUT', 'CLE', 'COL', 'COQ', 'COU', 'CRI', 'CRU',
+      'DUC', 'DUO', 'DUR', 'EAU', 'EGO', 'ELU', 'ERE', 'ETE', 'FEE', 'FER',
+      'FEU', 'FIL', 'FIN', 'FOI', 'FOU', 'GAI', 'GAZ', 'GEL', 'ILE', 'JEU',
+      'JUS', 'LAC', 'LIN', 'LIT', 'LOI', 'LOT', 'MAI', 'MAL', 'MER', 'MOT',
+      'MOU', 'MUR', 'NEZ', 'NID', 'NOM', 'NUL', 'OIE', 'OUI', 'PEU', 'PIC',
+      'PIN', 'POT', 'PUR', 'RAT', 'RIZ', 'ROI', 'RUE', 'SAC', 'SEC', 'SEL',
+      'SIX', 'SOL', 'SON', 'SOU', 'SUD', 'THE', 'TIR', 'VER', 'VIE', 'VIF',
+      'VIN', 'VOL', 'VUE', 'ZOO',
+    ],
+    denylist: [
+      'ANA', 'BAH', 'BEA', 'BEN', 'BOB', 'BOY', 'BYE', 'DAN', 'DOM', 'EUH',
+      'FOR', 'FOX', 'GUS', 'HAN', 'HEU', 'HOP', 'HOU', 'HUI', 'HUM', 'JAN',
+      'JOB', 'MAN', 'MAX', 'MEN', 'OFF', 'OHE', 'OUT', 'PAT', 'POP', 'ROB',
+      'SIR', 'TOP', 'USA', 'VAN', 'WON',
+    ],
+    transform(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+      let w = trimmed.toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae');
+      // Preserve Ç while folding acute/grave/circumflex/diaeresis to base vowels
+      w = w
+        .replace(/ç/g, '\uE000')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\uE000/g, 'ç');
+      if (!/^[a-zç]+$/.test(w)) return null;
+      return w.toUpperCase();
+    },
+  },
 };
 
 function loadRawWords(rule) {
@@ -87,7 +158,7 @@ function loadFrequencyMap(rule) {
   for (const line of lines) {
     const parts = line.trim().split(/\s+/);
     if (parts.length < 2) continue;
-    const word = rule.transform(parts[0]);
+    const word = rule.transform(parts[0], false);
     if (!word || word.length < MIN_LEN || word.length > MAX_LEN) continue;
     const count = Number(parts[1]);
     if (!Number.isFinite(count)) continue;
@@ -136,7 +207,7 @@ function buildLanguage(code, rule) {
 
   for (const item of rawList) {
     if (typeof item !== 'string') continue;
-    const word = rule.transform(item);
+    const word = rule.transform(item, true);
     if (!word) continue;
     if (word.length < MIN_LEN || word.length > MAX_LEN) continue;
     if (deny.has(word)) continue;
@@ -157,11 +228,11 @@ function buildLanguage(code, rule) {
 
   const sorted = Array.from(set).sort();
   const encoded = frontEncode(sorted);
-  const deflated = zlib.deflateRawSync(Buffer.from(encoded, 'ascii'), { level: 9 });
+  const deflated = zlib.deflateRawSync(Buffer.from(encoded, 'utf8'), { level: 9 });
   const base64 = deflated.toString('base64');
 
   // Verify lossless round-trip
-  const inflated = zlib.inflateRawSync(Buffer.from(base64, 'base64')).toString('ascii');
+  const inflated = zlib.inflateRawSync(Buffer.from(base64, 'base64')).toString('utf8');
   const decoded = frontDecode(inflated);
   if (decoded.length !== sorted.length || decoded[0] !== sorted[0] || decoded[decoded.length - 1] !== sorted[sorted.length - 1]) {
     throw new Error(`Round-trip verification failed for ${code}`);

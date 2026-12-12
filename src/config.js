@@ -12,8 +12,8 @@ export const MAX_WORD_LEN = 9;
 export const START_MAX_HEIGHT = 2;          // Pre-populate bottom of board up to 2 rows tall
 export const DANGER_START_ROW = 1;          // Danger bar starts on row 1 (extra room for 2-block vertical pieces)
 export const DANGER_MAX_ROW = 11;           // Lowest row the danger bar can descend to (leaves 9 playable rows)
-export const DANGER_DROP_EVERY_LETTERS = 30; // Descends by 1 row every 30 fallen letters
-export const DANGER_ALERT_ROWS = 3;         // Alert activates when tallest column reaches 3 rows below danger bar
+export const DANGER_DROP_EVERY_LETTERS = 50; // Descends by 1 row every 50 fallen letters
+export const DANGER_ALERT_ROWS = 4;         // Alert activates when 3 empty rows remain below the danger bar
 export const NEXT_QUEUE_SIZE = 5;           // Upcoming letters previewed right-to-left (leftmost = next)
 
 // Logical canvas dimensions (scaled up by integer multiples to fit viewport)
@@ -24,13 +24,14 @@ export const CANVAS_2P_H = 240;
 
 // Physics & input timing (seconds / logical pixels per second)
 export const BASE_FALL_SPEED = 15;          // Level 1 steady fall speed (px/s)
-export const FALL_SPEED_PER_LEVEL = 1.1;    // Gentle step per level across many levels
-export const FALL_SPEED_PER_SEC = 0.01;     // Subtle background trickle (+0.6 px/s per minute)
+export const FALL_SPEED_PER_LEVEL = 2.0;    // Brisker step per level (every 10 words)
+export const FALL_SPEED_PER_SEC = 0.025;    // Steady time ramp (+1.5 px/s per minute)
 export const FALL_SPEED_PER_WORD = 0;       // Level-ups handle match progression cleanly
-export const MAX_FALL_SPEED = 48;           // High-level speed cap (~4.4 cells/s, still readable)
+export const MAX_FALL_SPEED = 50;           // High-level speed cap (~4.5 cells/s, still readable)
 export const SOFT_DROP_START_SPEED = 55;    // Immediate responsive starting speed when holding Down (px/s)
 export const SOFT_DROP_QUAD_ACCEL = 1600;   // Quadratic velocity ramp while holding Down (v = v0 + k*t^2, px/s^3)
 export const SOFT_DROP_MAX_SPEED = 1250;    // Terminal velocity cap while holding Down (px/s)
+export const LAND_IMPACT_MIN_SPEED = 85;    // Minimum fall speed (px/s) required for floor-impact shake & thud
 export const LOCK_DELAY = 0.45;             // Time grounded before locking (normal landing)
 export const SOFT_DROP_LOCK_DELAY = 0.15;   // Time grounded before locking while holding Down
 export const MAX_LOCK_RESETS = 12;          // Max move resets while grounded
@@ -40,7 +41,7 @@ export const ARR_INTERVAL = 0.048;          // Auto Repeat Rate (horizontal hold
 // State animation durations
 export const CLEAR_FLASH_DURATION = 0.48;   // Highlight matched words
 export const CASCADE_FALL_SPEED = 240;      // Column gravity drop speed (px/s)
-export const FLIP_ANIM_DURATION = 0.18;     // 3D Z-axis flip animation duration when pressing Up (s)
+export const ROT_ANIM_DURATION = 0.11;      // Smooth 90-deg CW rotation animation when pressing Up (s)
 export const WILDCARD_MORPH_DURATION = 0.42; // Golden flash when a spawning letter turns into * (s)
 export const POPUP_DURATION = 2.35;         // Floating word/score popup lifetime
 export const SLOW_TIME_DURATION = 6.0;      // 6+ letter word slow-gravity bonus (s)
@@ -67,7 +68,7 @@ export const TRIPLE_MATCH_FACTOR = 6;       // Base score factor for 3 identical
 export const MULT_DIAGONAL = 2;             // Diagonal word bonus (harder than orthogonal)
 export const MULT_BACKWARD = 2;             // Backwards word bonus (R->L or B->T)
 export const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)
-export const WORDS_PER_LEVEL = 8;           // Words matched per level-up
+export const WORDS_PER_LEVEL = 10;          // Words matched per level-up
 
 // Block aging lifecycle
 export const TILE_AGE_ROTTEN = 40;          // Turns until a placed letter becomes half-rotten (still usable)

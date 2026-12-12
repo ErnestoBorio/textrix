@@ -6,7 +6,22 @@ export class DebugPanel {
   constructor() {
     this.root = document.getElementById('debug-panel');
     this.metricsEl = document.getElementById('debug-metrics');
+    this.nextSongBtn = document.getElementById('debug-next-song');
     this._lastKey = '';
+    this._boundApp = null;
+    if (this.nextSongBtn) {
+      this.nextSongBtn.addEventListener('click', () => {
+        if (this._boundApp && this._boundApp.audio) {
+          this._boundApp.audio.unlock();
+          if (!this._boundApp.audio.musicPlaying && this._boundApp.audio.musicEnabled) {
+            this._boundApp.audio.startMusic();
+          }
+          this._boundApp.audio.nextSong();
+          this.update(this._boundApp);
+        }
+        this.nextSongBtn.blur();
+      });
+    }
   }
 
   getReservedWidth() {
@@ -15,17 +30,26 @@ export class DebugPanel {
   }
 
   update(app) {
+    this._boundApp = app;
     if (!this.metricsEl) return;
 
+    const songTitle = app.audio && app.audio.getCurrentSong ? app.audio.getCurrentSong().title : '-';
     let rows;
     if (app.screen !== 'playing' || !app.boards || app.boards.length === 0) {
-      rows = [['LETTERS FELL', '0']];
+      rows = [
+        ['LETTERS FELL', '0'],
+        ['SONG', songTitle],
+      ];
     } else if (app.boards.length === 1) {
-      rows = [['LETTERS FELL', String(app.boards[0].lettersFallen)]];
+      rows = [
+        ['LETTERS FELL', String(app.boards[0].lettersFallen)],
+        ['SONG', songTitle],
+      ];
     } else {
       rows = [
         ['1UP FELL', String(app.boards[0].lettersFallen)],
         ['2UP FELL', String(app.boards[1].lettersFallen)],
+        ['SONG', songTitle],
       ];
     }
 

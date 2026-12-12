@@ -17,12 +17,13 @@ import {
   SOFT_DROP_START_SPEED,
   SOFT_DROP_QUAD_ACCEL,
   SOFT_DROP_MAX_SPEED,
+  LAND_IMPACT_MIN_SPEED,
   LOCK_DELAY,
   SOFT_DROP_LOCK_DELAY,
   MAX_LOCK_RESETS,
   CLEAR_FLASH_DURATION,
   CASCADE_FALL_SPEED,
-  FLIP_ANIM_DURATION,
+  ROT_ANIM_DURATION,
   WILDCARD_MORPH_DURATION,
   POPUP_DURATION,
   SLOW_TIME_DURATION,
@@ -38,6 +39,23 @@ import {
 } from '../config.js';
 import { PieceBag } from './bag.js';
 import { evaluateBoard } from './wordMatcher.js';
+
+// 4-way 90-degree clockwise orientations for the 2-block piece (cells[0] = A, cells[1] = B)
+const PIECE_2_ROTATIONS = [
+  [{ dx: 0, dy: 0 }, { dx: 0, dy: 1 }], // 0: A over B (vertical)
+  [{ dx: 1, dy: 1 }, { dx: 0, dy: 1 }], // 1: B | A    (horizontal)
+  [{ dx: 0, dy: 1 }, { dx: 0, dy: 0 }], // 2: B over A (vertical)
+  [{ dx: 0, dy: 1 }, { dx: 1, dy: 1 }], // 3: A | B    (horizontal)
+];
+
+const ROT_KICKS = [
+  [0, 0],
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [-1, -1],
+  [1, -1],
+];
 
 function cellKey(r, c) {
   return `${r},${c}`;
@@ -288,7 +306,11 @@ export class Board {
       this.queueSlide = 1;
     }
     const spawnX = Math.floor(COLS / 2);
-    const spawnY = 0;
+    // If a block sits ON dangerRow=1 in the spawn column (still safe!), enter from buffer row -1
+    let spawnY = 0;
+    if (this._collidesAtPixel(spawnX, spawnY, next.cells) && !this._collidesAtPixel(spawnX, -TILE, next.cells)) {
+      spawnY = -TILE;
+    }
 
     this.piecesSpawned++;
     this.piecesSinceWildcard++;
@@ -328,8 +350,10 @@ export class Board {
       lockTimer: 0,
       lockResets: 0,
       softDropHoldTime: 0,
-      flipAnim: 0,
+      rotAnim: 0,
+      rotFromOffsets: null,
       wildcardMorph: morphedCell ? 1.0 : 0,
+      landShake: 0,
     };
 
     if (morphedCell) {
@@ -433,28 +457,50 @@ export class Board {
   }
 
   /**
-   * Flips the two stacked letters of the active vertical 2-block piece,
-   * triggering a 3D Z-axis rotation animation into the camera.
+   * Rotates the active 2-block piece 90 degrees clockwise through all 4 orientations
+   * (vertical A/B -> horizontal B|A -> vertical B/A -> horizontal A|B) with wall/floor kicks.
    */
-  flipActivePiece() {
+  rotateActivePiece() {
     if (this.state !== 'playing' || !this.activePiece) return false;
     const p = this.activePiece;
     if (!p.cells || p.cells.length < 2) return false;
 
-    const a = p.cells[0];
-    const b = p.cells[1];
-    [a.letter, b.letter] = [b.letter, a.letter];
-    [a.colorId, b.colorId] = [b.colorId, a.colorId];
-    [a.wildcard, b.wildcard] = [b.wildcard, a.wildcard];
-    [a.cursed, b.cursed] = [b.cursed, a.cursed];
+    const nextRot = ((p.rotation || 0) + 1) % 4;
+    const offsets = PIECE_2_ROTATIONS[nextRot];
+    const candidateCells = p.cells.map((c, i) => ({
+      ...c,
+      dx: offsets[i].dx,
+      dy: offsets[i].dy,
+    }));
 
-    p.flipAnim = 1.0;
-    this._emitSfx('rotate');
-    return true;
+    for (let ki = 0; ki < ROT_KICKS.length; ki++) {
+      const [kx, ky] = ROT_KICKS[ki];
+      const testX = p.x + kx;
+      const testY = p.y + ky * TILE;
+      if (!this._collidesAtPixel(testX, testY, candidateCells)) {
+        const oldOffsets = p.cells.map((c) => ({ dx: c.dx - kx, dy: c.dy - ky }));
+        p.x = testX;
+        p.y = testY;
+        p.rotation = nextRot;
+        p.cells = candidateCells;
+        p.rotFromOffsets = oldOffsets;
+        p.rotAnim = 1.0;
+        this._onSuccessfulAdjust();
+        this._emitSfx(ki > 0 ? 'kick' : 'rotate');
+        return true;
+      }
+    }
+
+    this._emitSfx('invalid');
+    return false;
+  }
+
+  flipActivePiece() {
+    return this.rotateActivePiece();
   }
 
   rotate() {
-    return this.flipActivePiece();
+    return this.rotateActivePiece();
   }
 
   setSoftDrop(active) {
@@ -498,6 +544,7 @@ export class Board {
           cursed: cell.cursed,
           age: 0,
           rotten: false,
+          landShake: p.landShake || 0,
         };
         this.grid[r][c] = placed;
         lockedCells.add(cellKey(r, c));
@@ -814,11 +861,22 @@ export class Board {
     if (this.queueSlide > 0) {
       this.queueSlide = Math.max(0, this.queueSlide - dt / 0.25);
     }
-    if (this.activePiece && this.activePiece.flipAnim > 0) {
-      this.activePiece.flipAnim = Math.max(0, this.activePiece.flipAnim - dt / FLIP_ANIM_DURATION);
+    if (this.activePiece && this.activePiece.rotAnim > 0) {
+      this.activePiece.rotAnim = Math.max(0, this.activePiece.rotAnim - dt / ROT_ANIM_DURATION);
     }
     if (this.activePiece && this.activePiece.wildcardMorph > 0) {
       this.activePiece.wildcardMorph = Math.max(0, this.activePiece.wildcardMorph - dt / WILDCARD_MORPH_DURATION);
+    }
+    if (this.activePiece && this.activePiece.landShake > 0) {
+      this.activePiece.landShake = Math.max(0, this.activePiece.landShake - dt / 0.16);
+    }
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = this.grid[r][c];
+        if (cell && cell.landShake > 0) {
+          cell.landShake = Math.max(0, cell.landShake - dt / 0.16);
+        }
+      }
     }
 
     const targetDangerY = this.dangerRow * TILE;
@@ -947,8 +1005,9 @@ export class Board {
       const justLanded = !p.grounded;
       p.y = floorY;
       p.grounded = true;
-      if (justLanded) {
-        this._emitSfx('land');
+      if (justLanded && speed >= LAND_IMPACT_MIN_SPEED) {
+        p.landShake = 1.0;
+        this._emitSfx('land', { impact: Math.min(1, (speed - LAND_IMPACT_MIN_SPEED) / 320) });
       }
       p.lockTimer += dt;
       const effectiveLockDelay = activeSoftDrop ? SOFT_DROP_LOCK_DELAY : LOCK_DELAY;

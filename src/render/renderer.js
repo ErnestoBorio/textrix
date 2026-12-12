@@ -12,7 +12,7 @@ import {
 } from '../config.js';
 import { PIECE_TYPES } from '../data/tetrominos.js';
 import { LANGUAGES, LANGUAGE_ORDER } from '../data/languages.js';
-import { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText, drawMicroText } from './sprites.js';
+import { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText, drawMicroText, drawLanguageFlag } from './sprites.js';
 import { VERSION } from '../version.js';
 
 const LOGO_WORD = 'TEXTRIX';
@@ -55,11 +55,10 @@ export class Renderer {
     this.menuEasterTimer = 5 + Math.random() * 5;
     this.lastEasterWord = '';
 
-    // Interactive menu hitboxes (logical canvas pixels) for click/tap support
-    this.menuHitboxes = [];
-
     // Cached random full-board decoy letters shown while paused (prevents peeking/studying)
     this.pauseDecoys = new Map();
+    this.menuUrlRect = { x: 70, y: 215, w: 180, h: 13, url: 'https://drean64.itch.io' };
+    this.menuUrlHover = false;
   }
 
   _getPauseDecoyGrid(key) {
@@ -122,13 +121,18 @@ export class Renderer {
     const ox = bx + shakeX;
     const oy = by + shakeY;
 
-    // Outer frame around the 110x220 well
+    // Outer 2px frame around the 88x220 well (spans y = oy-2 .. oy+BOARD_H+1, flush with HUD frames)
     ctx.fillStyle = '#253154';
     ctx.fillRect(ox - 2, oy - 2, BOARD_W + 4, BOARD_H + 4);
-    ctx.fillStyle = board.slowTimeTimer > 0 ? '#5ce1f6' : board.incomingCurseNotice > 0 ? '#ff55a3' : '#536aa6';
+    const frameHighlight = board.slowTimeTimer > 0
+      ? '#5ce1f6'
+      : board.incomingCurseNotice > 0
+        ? '#ff55a3'
+        : '#536aa6';
+    ctx.fillStyle = frameHighlight;
     ctx.fillRect(ox - 2, oy - 2, BOARD_W + 4, 1);
     ctx.fillRect(ox - 2, oy - 2, 1, BOARD_H + 4);
-    ctx.fillStyle = '#151c33';
+    ctx.fillStyle = board.slowTimeTimer > 0 || board.incomingCurseNotice > 0 ? frameHighlight : '#32416b';
     ctx.fillRect(ox - 2, oy + BOARD_H + 1, BOARD_W + 4, 1);
     ctx.fillRect(ox + BOARD_W + 1, oy - 2, 1, BOARD_H + 4);
 
@@ -175,7 +179,7 @@ export class Renderer {
       : (board.pendingClear ? board.pendingClear.clearSet : null);
     const blastSet = isGameOverFlash ? null : (board.pendingClear ? board.pendingClear.blastSet : null);
 
-    // 1. Placed grid blocks (strict 11x11 grid)
+    // 1. Placed grid blocks (strict 11x11 grid, plus brief damped rattle if just locked on impact)
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const cell = board.grid[r][c];
@@ -185,8 +189,13 @@ export class Renderer {
         if (clearSet && clearSet.has(key) && flashPhase) {
           colorId = blastSet && blastSet.has(key) ? 'L' : 'FLASH';
         }
+        let sx = 0;
+        if (cell.landShake > 0) {
+          const st = (1 - cell.landShake) * 0.16;
+          sx = Math.max(-1, Math.min(1, Math.round(Math.sin(st * 115) * cell.landShake)));
+        }
         const sprite = this.sprites.getBlockSprite(colorId, cell.letter, cell.stoneVariant ?? (r * 7 + c * 3));
-        ctx.drawImage(sprite, ox + c * TILE, oy + r * TILE);
+        ctx.drawImage(sprite, ox + c * TILE + sx, oy + r * TILE);
       }
     }
 
@@ -255,10 +264,17 @@ export class Renderer {
       ctx.strokeRect(dx - 0.5, dy - 0.5, size + 1, size + 1);
     };
 
-    if (!p.flipAnim || p.flipAnim <= 0 || p.cells.length < 2) {
+    // Brief damped impact shake (<= 1px) when a fast-falling piece collides with the floor or stack
+    let landSx = 0;
+    if (p.landShake > 0) {
+      const st = (1 - p.landShake) * 0.16;
+      landSx = Math.max(-1, Math.min(1, Math.round(Math.sin(st * 115) * p.landShake)));
+    }
+
+    if (!p.rotAnim || p.rotAnim <= 0 || !p.rotFromOffsets || p.cells.length < 2) {
       const py = Math.round(p.y);
       for (const cell of p.cells) {
-        const dx = ox + (p.x + cell.dx) * TILE;
+        const dx = ox + (p.x + cell.dx) * TILE + landSx;
         const dy = oy + py + cell.dy * TILE;
         ctx.drawImage(cellSprite(cell), dx, dy);
         drawMorphGlow(cell, dx, dy, TILE);
@@ -266,42 +282,22 @@ export class Renderer {
       return;
     }
 
-    const t = 1 - p.flipAnim;
-    const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    const theta = ease * Math.PI;
-    const cx = ox + p.x * TILE + TILE / 2;
-    const cy = oy + p.y + TILE;
-    const r = TILE / 2;
-
-    // cells[0] (new top) orbits behind away from camera; cells[1] (new bottom) orbits forward into camera
-    const items = [
-      { cell: p.cells[0], yOff: r * Math.cos(theta), z: -Math.sin(theta) },
-      { cell: p.cells[1], yOff: -r * Math.cos(theta), z: Math.sin(theta) },
-    ];
-
-    ctx.imageSmoothingEnabled = false;
-    for (const item of items) {
-      const scale = 1 + item.z * 0.3;
-      const size = Math.max(6, Math.round(TILE * scale));
-      const dx = Math.round(cx - size / 2);
-      const dy = Math.round(cy + item.yOff - size / 2);
-
-      // Soft cast shadow behind the front block as it swings out toward the camera
-      if (item.z > 0.05) {
-        ctx.fillStyle = `rgba(0, 0, 0, ${(item.z * 0.42).toFixed(2)})`;
-        ctx.fillRect(dx + 1, dy + 2, size, size);
-      }
-
-      ctx.drawImage(cellSprite(item.cell), dx, dy, size, size);
-      drawMorphGlow(item.cell, dx, dy, size);
-
-      if (item.z < -0.02) {
-        ctx.fillStyle = `rgba(0, 0, 0, ${(-item.z * 0.42).toFixed(2)})`;
-        ctx.fillRect(dx, dy, size, size);
-      } else if (item.z > 0.02) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${(item.z * 0.22).toFixed(2)})`;
-        ctx.fillRect(dx, dy, size, size);
-      }
+    // Smooth 90-deg CW quarter-circle arc interpolation keeping letter sprites crisp & upright
+    const t = 1 - p.rotAnim;
+    const ease = 1 - (1 - t) * (1 - t);
+    const arc = Math.sin(ease * Math.PI) * 0.2;
+    for (let i = 0; i < p.cells.length; i++) {
+      const cell = p.cells[i];
+      const from = p.rotFromOffsets[i] || cell;
+      const ddx = cell.dx - from.dx;
+      const ddy = cell.dy - from.dy;
+      // Perpendicular outward CW bow: (+ddy, -ddx)
+      const curDx = from.dx + ddx * ease + ddy * arc;
+      const curDy = from.dy + ddy * ease - ddx * arc;
+      const dx = Math.round(ox + (p.x + curDx) * TILE) + landSx;
+      const dy = Math.round(oy + p.y + curDy * TILE);
+      ctx.drawImage(cellSprite(cell), dx, dy);
+      drawMorphGlow(cell, dx, dy, TILE);
     }
   }
 
@@ -317,21 +313,25 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = alpha;
 
-      const mainW = pop.text.length * 8 + 4;
-      const subW = pop.subtext ? pop.subtext.length * 8 + 4 : 0;
+      const mainW = pop.text.length * 8;
+      const subW = pop.subtext ? pop.subtext.length * 8 : 0;
       const boxW = Math.max(mainW, subW);
-      const boxH = pop.subtext ? 19 : 11;
 
       const rawPx = Math.round(ox + pop.x);
       const px = Math.max(Math.ceil(boxW / 2) + 2, Math.min(this.canvas.width - Math.ceil(boxW / 2) - 2, rawPx));
       const py = Math.max(4, Math.round(oy + pop.y));
 
-      ctx.fillStyle = 'rgba(7, 10, 18, 0.86)';
-      ctx.fillRect(Math.round(px - boxW / 2), py - 2, boxW, boxH);
+      const drawOutlined = (text, x, y, color) => {
+        drawText(ctx, text, x - 1, y, '#000000', 'center');
+        drawText(ctx, text, x + 1, y, '#000000', 'center');
+        drawText(ctx, text, x, y - 1, '#000000', 'center');
+        drawText(ctx, text, x, y + 1, '#000000', 'center');
+        drawText(ctx, text, x, y, color, 'center', '#000000');
+      };
 
-      drawText(ctx, pop.text, px, py, pop.color, 'center', '#000000');
+      drawOutlined(pop.text, px, py, pop.color);
       if (pop.subtext) {
-        drawText(ctx, pop.subtext, px, py + 9, '#ffe066', 'center', '#000000');
+        drawOutlined(pop.subtext, px, py + 9, '#ffe066');
       }
       ctx.restore();
     }
@@ -614,7 +614,11 @@ export class Renderer {
         index: 1,
         id: 'lang',
         current: menuState.lang,
-        options: LANGUAGE_ORDER.map((code) => ({ label: LANGUAGES[code].name, value: code })),
+        options: LANGUAGE_ORDER.map((code) => ({
+          label: LANGUAGES[code].shortName,
+          value: code,
+          flag: code,
+        })),
       },
       {
         index: 2,
@@ -627,7 +631,6 @@ export class Renderer {
       },
     ];
 
-    this.menuHitboxes = [];
     const optAreaX = 56;
     const optAreaW = 212;
     const optGap = 12;
@@ -645,11 +648,12 @@ export class Renderer {
       }
 
       const count = row.options.length;
-      const pillW = Math.floor((optAreaW - optGap * (count - 1)) / count);
+      const rowGap = count > 2 ? 4 : optGap;
+      const pillW = Math.floor((optAreaW - rowGap * (count - 1)) / count);
 
       for (let oi = 0; oi < count; oi++) {
         const opt = row.options[oi];
-        const px = optAreaX + oi * (pillW + optGap);
+        const px = optAreaX + oi * (pillW + rowGap);
         const isSelected = row.current === opt.value;
 
         let fill = '#0d1222';
@@ -678,29 +682,33 @@ export class Renderer {
         ctx.fillRect(px, py, 1, ph);
         ctx.fillRect(px + pillW - 1, py, 1, ph);
 
-        drawText(
-          ctx,
-          opt.label,
-          px + Math.floor(pillW / 2),
-          py + 5,
-          textCol,
-          'center',
-          isSelected ? '#000000' : null
-        );
-
-        this.menuHitboxes.push({
-          id: row.id,
-          index: r,
-          value: opt.value,
-          x: px,
-          y: py,
-          w: pillW,
-          h: ph,
-        });
+        if (opt.flag) {
+          const flagAlpha = isSelected ? 1 : (focused ? 0.85 : 0.62);
+          drawLanguageFlag(ctx, opt.flag, px + 7, py + 5, flagAlpha);
+          drawText(
+            ctx,
+            opt.label,
+            px + 21,
+            py + 5,
+            textCol,
+            'left',
+            isSelected ? '#000000' : null
+          );
+        } else {
+          drawText(
+            ctx,
+            opt.label,
+            px + Math.floor(pillW / 2),
+            py + 5,
+            textCol,
+            'center',
+            isSelected ? '#000000' : null
+          );
+        }
       }
     }
 
-    // Row 4 inside the same frame: centered TUTORIAL button (focusable via cursor === 3 or clickable)
+    // Row 4 inside the same frame: centered TUTORIAL button (focusable via cursor === 3)
     const tutFocused = menuState.cursor === 3;
     const tutY = 64 + 3 * 24; // 136
     const tutH = 17;
@@ -727,17 +735,8 @@ export class Renderer {
       'center',
       '#000000'
     );
-    this.menuHitboxes.push({
-      id: 'tutorial',
-      index: 3,
-      value: 'tutorial',
-      x: tutX,
-      y: tutY,
-      w: tutW,
-      h: tutH,
-    });
 
-    // Subtle start prompt below the menu frame (Enter starts from option lines; also clickable)
+    // Subtle start prompt below the menu frame
     const blink = Math.floor(this.time * 2.4) % 2 === 0;
     const startLabel = menuState.loading ? 'LOADING DICT...' : 'PRESS ENTER TO START';
     drawText(
@@ -750,19 +749,14 @@ export class Renderer {
       '#000000'
     );
 
-    this.menuHitboxes.push({
-      id: 'start',
-      index: -1,
-      value: 'start',
-      x: 72,
-      y: 173,
-      w: 176,
-      h: 18,
-    });
-
     // Bottom centered footer lines
     drawText(ctx, '© 2026 DREAN64', CANVAS_1P_W / 2, 206, '#6f87c7', 'center', '#000000');
-    drawText(ctx, 'HTTP://DREAN64.ITCH.IO', CANVAS_1P_W / 2, 218, '#6f87c7', 'center', '#000000');
+    const urlCol = this.menuUrlHover ? '#5ce1f6' : '#6f87c7';
+    drawText(ctx, 'HTTP://DREAN64.ITCH.IO', CANVAS_1P_W / 2, 218, urlCol, 'center', '#000000');
+    if (this.menuUrlHover) {
+      ctx.fillStyle = '#5ce1f6';
+      ctx.fillRect(72, 226, 176, 1);
+    }
     this._drawVersionStamp(CANVAS_1P_W, CANVAS_1P_H);
   }
 
@@ -855,7 +849,7 @@ export class Renderer {
     if (meta.confirmQuit) {
       this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
     } else if (meta.paused) {
-      this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'PAUSED', 'P: RESUME', null);
+      this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'PAUSED', 'P/SPACE: RESUME', null);
     }
   }
 
@@ -955,7 +949,7 @@ export class Renderer {
     if (meta.confirmQuit) {
       this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
     } else if (meta.paused) {
-      this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'PAUSED', 'P: RESUME', null);
+      this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'PAUSED', 'P/SPACE: RESUME', null);
     }
   }
 
@@ -1022,42 +1016,63 @@ export class Renderer {
     const bodyH = step.lines.length * 10;
     const bh = 7 + 10 + 6 + bodyH + 10 + 8 + 6; // header + divider + body + divider + footer
 
-    // Compute comic pointer triangle vertices anchored cleanly to the balloon edge
+    // Compute comic pointer triangle vertices anchored to the balloon's inner edge
+    // plus an inward join collar so the white areas merge with zero seam line.
     const tailHalf = 6;
     let p1x;
     let p1y;
     let p2x;
     let p2y;
+    let j1x;
+    let j1y;
+    let j2x;
+    let j2y;
     let tipX = b.tx;
     let tipY = b.ty;
 
     if (b.dir === 'up') {
       const baseCx = Math.max(bx + 14, Math.min(bx + bw - 14, tipX));
       p1x = baseCx - tailHalf;
-      p1y = by + 1;
+      p1y = by + 2;
       p2x = baseCx + tailHalf;
-      p2y = by + 1;
+      p2y = by + 2;
+      j1x = p1x;
+      j1y = by + 4;
+      j2x = p2x;
+      j2y = by + 4;
       tipY = Math.min(by - 8, tipY + 2);
     } else if (b.dir === 'down') {
       const baseCx = Math.max(bx + 14, Math.min(bx + bw - 14, tipX));
       p1x = baseCx - tailHalf;
-      p1y = by + bh - 1;
+      p1y = by + bh - 2;
       p2x = baseCx + tailHalf;
-      p2y = by + bh - 1;
+      p2y = by + bh - 2;
+      j1x = p1x;
+      j1y = by + bh - 4;
+      j2x = p2x;
+      j2y = by + bh - 4;
       tipY = Math.max(by + bh + 8, tipY - 2);
     } else if (b.dir === 'right') {
       const baseCy = Math.max(by + 14, Math.min(by + bh - 14, tipY));
-      p1x = bx + bw - 1;
+      p1x = bx + bw - 2;
       p1y = baseCy - tailHalf;
-      p2x = bx + bw - 1;
+      p2x = bx + bw - 2;
       p2y = baseCy + tailHalf;
+      j1x = bx + bw - 4;
+      j1y = p1y;
+      j2x = bx + bw - 4;
+      j2y = p2y;
       tipX = Math.max(bx + bw + 8, tipX - 2);
     } else {
       const baseCy = Math.max(by + 14, Math.min(by + bh - 14, tipY));
-      p1x = bx + 1;
+      p1x = bx + 2;
       p1y = baseCy - tailHalf;
-      p2x = bx + 1;
+      p2x = bx + 2;
       p2y = baseCy + tailHalf;
+      j1x = bx + 4;
+      j1y = p1y;
+      j2x = bx + 4;
+      j2y = p2y;
       tipX = Math.min(bx - 8, tipX + 2);
     }
 
@@ -1078,16 +1093,18 @@ export class Renderer {
     ctx.fillRect(bx, by + 2, bw, bh - 4);
     ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
 
-    // Tail outer ink outline
+    // Tail outer ink outline (open V-shape only — never stroke across the base!)
+    ctx.save();
     ctx.beginPath();
     ctx.moveTo(p1x, p1y);
     ctx.lineTo(tipX, tipY);
     ctx.lineTo(p2x, p2y);
-    ctx.closePath();
     ctx.lineWidth = 4;
+    ctx.lineCap = 'butt';
     ctx.lineJoin = 'miter';
     ctx.strokeStyle = '#0b1020';
     ctx.stroke();
+    ctx.restore();
 
     // Inner bright comic fill (#f6f8ff) with subtle blue-grey bottom shade
     ctx.fillStyle = '#f6f8ff';
@@ -1096,12 +1113,14 @@ export class Renderer {
     ctx.fillStyle = '#dce4f5';
     ctx.fillRect(bx + 3, by + bh - 4, bw - 6, 2);
 
-    // Fill tail seamlessly into the balloon interior (no seam line across base!)
+    // Fill tail seamlessly into the balloon's white interior (no dividing line)
     ctx.fillStyle = '#f6f8ff';
     ctx.beginPath();
-    ctx.moveTo(p1x, p1y);
+    ctx.moveTo(j1x, j1y);
+    ctx.lineTo(p1x, p1y);
     ctx.lineTo(tipX, tipY);
     ctx.lineTo(p2x, p2y);
+    ctx.lineTo(j2x, j2y);
     ctx.closePath();
     ctx.fill();
 

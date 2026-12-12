@@ -13,14 +13,14 @@
 
 import { GENERATED_SONGS } from '../data/generated-songs.js';
 
-// Full chromatic frequency table (C2..B6) with sharp & flat aliases
+// Full chromatic frequency table (C1..B6) with sharp & flat aliases
 export const NOTE_FREQ = (() => {
   const names = [
     ['C'], ['Cs', 'Db'], ['D'], ['Ds', 'Eb'], ['E'], ['F'],
     ['Fs', 'Gb'], ['G'], ['Gs', 'Ab'], ['A'], ['As', 'Bb'], ['B'],
   ];
   const table = {};
-  for (let oct = 2; oct <= 6; oct++) {
+  for (let oct = 1; oct <= 6; oct++) {
     for (let semi = 0; semi < 12; semi++) {
       const midi = (oct + 1) * 12 + semi;
       const freq = +(440 * Math.pow(2, (midi - 69) / 12)).toFixed(2);
@@ -249,7 +249,7 @@ function buildLambada() {
   return unpackGeneratedSong(GENERATED_SONGS.lambada);
 }
 
-// --- Song 3: Mas Que Nada (Jorge Ben Jor — imported directly from assets/Jorge_Ben_JorMais_Que_Nada.mid) ---
+// --- Song 3: Mas Que Nada (Jorge Ben Jor — imported directly from assets/Mais que nada.mid) ---
 function buildMasQueNada() {
   return unpackGeneratedSong(GENERATED_SONGS['mas-que-nada']);
 }
@@ -386,9 +386,27 @@ function buildMagalenha() {
   };
 }
 
+// --- Song 5: Samba de Janeiro (Bellini — imported directly from assets/Samba De Janeiro.mid) ---
+function buildSambaDeJaneiro() {
+  return unpackGeneratedSong(GENERATED_SONGS['samba-de-janeiro']);
+}
+
+// --- Song 6: Xibom Bombom (As Meninas — imported directly from assets/xibom bombom.mid) ---
+function buildXibomBombom() {
+  return unpackGeneratedSong(GENERATED_SONGS['xibom-bombom']);
+}
+
+// --- Song 7: Tic Tic Tac (Carrapicho — imported directly from assets/Tic tic tac.mid) ---
+function buildTicTicTac() {
+  return unpackGeneratedSong(GENERATED_SONGS['tic-tic-tac']);
+}
+
 export const SONGS = [
   buildGarotaDeIpanema(),
   buildLambada(),
   buildMasQueNada(),
   buildMagalenha(),
+  buildSambaDeJaneiro(),
+  buildXibomBombom(),
+  buildTicTicTac(),
 ];

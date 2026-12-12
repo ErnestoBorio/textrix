@@ -35,14 +35,16 @@ function resolveWord(sliceCells, dictSet, langPack) {
     return dictSet.has(pattern) ? pattern : null;
   }
 
+  const alphabet = langPack.alphabet || ALPHABET;
+
   if (wildcardIndices.length === 1) {
     const wi = wildcardIndices[0];
     const prefix = pattern.slice(0, wi);
     const suffix = pattern.slice(wi + 1);
     let bestWord = null;
     let bestPts = -1;
-    for (let a = 0; a < 26; a++) {
-      const ch = ALPHABET[a];
+    for (let a = 0; a < alphabet.length; a++) {
+      const ch = alphabet[a];
       const candidate = prefix + ch + suffix;
       if (dictSet.has(candidate)) {
         const pts = langPack.letterPoints[ch] || 1;
@@ -62,11 +64,11 @@ function resolveWord(sliceCells, dictSet, langPack) {
     const p3 = pattern.slice(w2 + 1);
     let bestWord = null;
     let bestPts = -1;
-    for (let a = 0; a < 26; a++) {
-      const c1 = ALPHABET[a];
+    for (let a = 0; a < alphabet.length; a++) {
+      const c1 = alphabet[a];
       const pt1 = langPack.letterPoints[c1] || 1;
-      for (let b = 0; b < 26; b++) {
-        const c2 = ALPHABET[b];
+      for (let b = 0; b < alphabet.length; b++) {
+        const c2 = alphabet[b];
         const candidate = p1 + c1 + p2 + c2 + p3;
         if (dictSet.has(candidate)) {
           const pts = pt1 + (langPack.letterPoints[c2] || 1);

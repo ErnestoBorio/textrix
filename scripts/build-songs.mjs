@@ -49,7 +49,7 @@ const MIDI_SONGS = [
   {
     id: 'mas-que-nada',
     title: 'MAS QUE NADA',
-    file: 'Jorge_Ben_JorMais_Que_Nada.mid',
+    file: 'Mais que nada.mid',
     stepsPerBeat: 4,
     loopsBeforeRotate: 1,
     // Full iconic Chorus ("O-ariá raiô") + Verse ("Mas que nada") + Bridge ("Pois o samba...") = 80 beats (54.5s @ 88 BPM)
@@ -71,6 +71,70 @@ const MIDI_SONGS = [
     percLayered: true, // Layer Surdo + Tamborim/Caixa + Ganzá shaker from the 7 percussion tracks
     percSurdoTracks: [7], // Primary Surdo pulse (Track 7)
     percMinSnareVel: 115, // Accent caixa hits only (filter out quiet brush ghost notes on every 16th)
+  },
+  {
+    id: 'samba-de-janeiro',
+    title: 'SAMBA DE JANEIRO',
+    file: 'Samba De Janeiro.mid',
+    stepsPerBeat: 4,
+    loopsBeforeRotate: 3,
+    // Full iconic carnival brass anthem (beats 28..64 = 36 beats = 16.6s/loop @ 130 BPM)
+    segments: [[28, 64]],
+    melodyChannels: [0],
+    melodyTranspose: 0, // Already warm A3..C5
+    includeMelodyHarmonyInChords: false,
+    chordChannels: [2],
+    chordMinDur: 0.12, // Keep ringing off-beat guitar chords, skip muted downbeat scratches
+    chordMinMidi: 52,
+    chordMaxMidi: 76,
+    chordTranspose: 0,
+    bassChannels: [4],
+    bassTranspose: 0, // Authentic A1..E3 octave disco-samba bass
+    percChannels: [9],
+    // MIDI has no drum track -> layer classic 4-on-the-floor Carnival Samba beat (8 steps = 2 beats)
+    percFallbackPattern: 'BsRsBsRs',
+  },
+  {
+    id: 'xibom-bombom',
+    title: 'XIBOM BOMBOM',
+    file: 'xibom bombom.mid',
+    stepsPerBeat: 4,
+    loopsBeforeRotate: 1,
+    // Full "Bom Xibom" hook + "Analisando..." verse + "O de cima sobe..." chorus (beats 36..148 = 46s @ 146 BPM)
+    segments: [[36, 148]],
+    melodyChannels: [3],
+    melodyTranspose: 0, // Already warm A3..A4
+    includeMelodyHarmonyInChords: false,
+    chordChannels: [2],
+    chordMinMidi: 55,
+    chordMaxMidi: 76,
+    chordTranspose: 0,
+    bassChannels: [1],
+    bassTranspose: 12, // Lift E1..A2 into warm triangle E2..A3
+    percChannels: [9],
+    percLayered: true,
+  },
+  {
+    id: 'tic-tic-tac',
+    title: 'TIC TIC TAC',
+    file: 'Tic tic tac.mid',
+    stepsPerBeat: 4,
+    loopsBeforeRotate: 1,
+    // Intro steel-drum hook (20..32.8) + 2x full vocal chorus & verses (32.8..104) = 84 beats (50.4s @ 100 BPM)
+    segments: [[20, 104]],
+    melodyRanges: [
+      { startBeat: 20, endBeat: 32.8, channels: [0], transpose: -12 },
+      { startBeat: 32.8, endBeat: 104, channels: [3], transpose: -12 },
+    ],
+    includeMelodyHarmonyInChords: false,
+    chordChannels: [4],
+    chordMinMidi: 52,
+    chordMaxMidi: 74,
+    chordTranspose: 0,
+    bassChannels: [1],
+    bassTranspose: 12, // Lift E1..E2 into warm triangle E2..E3
+    percChannels: [9],
+    percLayered: true,
   },
 ];
 
@@ -107,7 +171,7 @@ function parseMidi(buffer) {
   pos = 8 + hdrLen;
 
   let bpm = 120;
-  let tempoFound = false;
+  const tempoChanges = [];
   const notes = [];
 
   for (let t = 0; t < trackCount; t++) {
@@ -135,11 +199,10 @@ function parseMidi(buffer) {
       if (status === 0xff) {
         const metaType = buffer[pos++];
         const len = readVLQ();
-        if (metaType === 0x51 && len === 3 && !tempoFound) {
+        if (metaType === 0x51 && len === 3) {
           const usPerBeat = (buffer[pos] << 16) | (buffer[pos + 1] << 8) | buffer[pos + 2];
           if (usPerBeat > 0) {
-            bpm = 60_000_000 / usPerBeat;
-            tempoFound = true;
+            tempoChanges.push({ beat: tick / ticksPerBeat, bpm: 60_000_000 / usPerBeat });
           }
         }
         pos += len;
@@ -200,7 +263,10 @@ function parseMidi(buffer) {
     pos = trackEnd;
   }
 
-  return { ticksPerBeat, bpm, notes };
+  tempoChanges.sort((a, b) => a.beat - b.beat);
+  if (tempoChanges.length > 0) bpm = tempoChanges[0].bpm;
+
+  return { ticksPerBeat, bpm, tempoChanges, notes };
 }
 
 function collectSegmentNotes(allNotes, channels, segments, transpose = 0, minDurBeats = 0.05, opts = {}) {
@@ -234,7 +300,7 @@ function collectSegmentNotes(allNotes, channels, segments, transpose = 0, minDur
   return { notes: out, totalBeats: offsetBeats };
 }
 
-function collectMelodyRangeNotes(allNotes, ranges, minDurBeats = 0.05) {
+function collectMelodyRangeNotes(allNotes, ranges, baseOffset = 0, minDurBeats = 0.05) {
   const out = [];
   for (const range of ranges) {
     const chSet = new Set(range.channels);
@@ -245,9 +311,9 @@ function collectMelodyRangeNotes(allNotes, ranges, minDurBeats = 0.05) {
       if (n.startBeat < range.startBeat - 0.05 || n.startBeat >= range.endBeat - 0.05) continue;
       out.push({
         track: n.track,
-        beat: Math.max(0, n.startBeat),
+        beat: Math.max(0, n.startBeat - baseOffset),
         midi: n.midi + transpose,
-        durBeats: Math.min(n.durBeats, range.endBeat - Math.max(0, n.startBeat)),
+        durBeats: Math.min(n.durBeats, range.endBeat - Math.max(range.startBeat, n.startBeat)),
         vel: n.vel,
       });
     }
@@ -309,7 +375,7 @@ function compileMidiSong(spec) {
 
   // 1. Lead melody (monophonic top voice, collision-safe for rapid trills)
   const rawMelody = spec.melodyRanges
-    ? collectMelodyRangeNotes(midi.notes, spec.melodyRanges, 0.06)
+    ? collectMelodyRangeNotes(midi.notes, spec.melodyRanges, segments[0][0], 0.06)
     : collectSegmentNotes(
         midi.notes,
         spec.melodyChannels,
@@ -368,7 +434,7 @@ function compileMidiSong(spec) {
     spec.chordChannels || [],
     segments,
     spec.chordTranspose || 0,
-    0.06,
+    spec.chordMinDur ?? 0.06,
     { minMidi: spec.chordMinMidi, maxMidi: spec.chordMaxMidi }
   );
   const chordMap = new Map(); // step -> { midis: Set, maxDur: number }
@@ -435,7 +501,10 @@ function compileMidiSong(spec) {
     0
   );
   let percStr;
-  if (spec.percLayered) {
+  if (rawPerc.length === 0 && spec.percFallbackPattern) {
+    const pat = spec.percFallbackPattern;
+    percStr = Array.from({ length: totalSteps }, (_, i) => pat[i % pat.length]).join('');
+  } else if (spec.percLayered) {
     const masks = new Uint8Array(totalSteps);
     for (const n of rawPerc) {
       const step = Math.round(n.beat * spb);
@@ -460,10 +529,17 @@ function compileMidiSong(spec) {
     percStr = percArr.join('');
   }
 
+  // Pick tempo active at the start of the first segment (skips 0.01-beat dummy init tempos)
+  const firstBeat = segments[0][0];
+  let songBpm = midi.bpm;
+  for (const tc of midi.tempoChanges || []) {
+    if (tc.beat <= firstBeat + 0.1) songBpm = tc.bpm;
+  }
+
   return {
     id: spec.id,
     title: spec.title,
-    baseBpm: Math.round(midi.bpm * 10) / 10,
+    baseBpm: Math.round(songBpm * 10) / 10,
     stepsPerBeat: spb,
     loopsBeforeRotate: spec.loopsBeforeRotate || 2,
     length: totalSteps,

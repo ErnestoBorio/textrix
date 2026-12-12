@@ -33,7 +33,7 @@ function getFontBytes() {
  * Maps a JS character to its cell index in assets/fantasy.png:
  * - Standard printable ASCII (32..126) maps directly to its ASCII code
  * - '©' -> 127, 'Ñ' -> 128, 'ñ' -> 129, '←' -> 130, '↓' -> 131, '→' -> 132, '↑' -> 133
- * - '\uE001' -> 134 (thick chevron > for DANGER >>> bar)
+ * - '\uE001' -> 134 (thick chevron > for DANGER >>> bar), 'Ç'/'ç' -> 135
  */
 export const DANGER_BAR = '\uE001';
 export const DANGER_CHEVRON = '\uE001';
@@ -50,6 +50,7 @@ function charToFontCode(ch) {
   if (ch === '→') return 132;
   if (ch === '↑') return 133;
   if (ch === '\uE001') return 134;
+  if (ch === 'Ç' || ch === 'ç') return 135;
   return 32;
 }
 
@@ -422,10 +423,97 @@ export class SpriteBank {
       sprite = makeCanvas(TILE, TILE);
       const ctx = sprite.getContext('2d');
       ctx.drawImage(this.blockBases.get(pal.id), 0, 0);
-      // Center the 7x7 fantasy.png glyph inside the 7x7 interior (2..8, 2..8)
-      drawGlyph7x7(ctx, letter, 2, 2, pal.text);
+      // Center the fantasy.png glyph inside the 11x11 tile (2..8, 2..8);
+      // Ç uses row 7 for its cedilla tail, so preserve all 8 vertical rows for it.
+      const glyphH = letter === 'Ç' ? FONT_CELL_SIZE : FONT_TILE_GLYPH_SIZE;
+      drawGlyph7x7(ctx, letter, 2, 2, pal.text, FONT_TILE_GLYPH_SIZE, glyphH);
       this.letterBlocks.set(key, sprite);
     }
     return sprite;
   }
+}
+
+// Crisp 11x7 pixel-art flags for the 4 language buttons (British, Spain, Brazil, France)
+const FLAG_PIXEL_ART = {
+  en: {
+    palette: { B: '#012169', W: '#ffffff', R: '#c8102e' },
+    rows: [
+      'RWBBWRWBBWR',
+      'BRWBWRWBWRB',
+      'WWWWWRWWWWW',
+      'RRRRRRRRRRR',
+      'WWWWWRWWWWW',
+      'BRWBWRWBWRB',
+      'RWBBWRWBBWR',
+    ],
+  },
+  es: {
+    palette: { R: '#c60b1e', Y: '#ffc400', C: '#a31b20', G: '#d89b1c' },
+    rows: [
+      'RRRRRRRRRRR',
+      'RRRRRRRRRRR',
+      'YYYCYYYYYYY',
+      'YYCGCYYYYYY',
+      'YYYCYYYYYYY',
+      'RRRRRRRRRRR',
+      'RRRRRRRRRRR',
+    ],
+  },
+  pt: {
+    palette: { G: '#009c3b', Y: '#ffdf00', B: '#002776' },
+    rows: [
+      'GGGGGYGGGGG',
+      'GGGGYYYGGGG',
+      'GGGYYBYYGGG',
+      'GGYYBBBYYGG',
+      'GGGYYBYYGGG',
+      'GGGGYYYGGGG',
+      'GGGGGYGGGGG',
+    ],
+  },
+  fr: {
+    palette: { B: '#0055a4', W: '#ffffff', R: '#ef4135' },
+    rows: [
+      'BBBBWWWRRRR',
+      'BBBBWWWRRRR',
+      'BBBBWWWRRRR',
+      'BBBBWWWRRRR',
+      'BBBBWWWRRRR',
+      'BBBBWWWRRRR',
+      'BBBBWWWRRRR',
+    ],
+  },
+};
+
+const cachedFlags = new Map();
+
+/**
+ * Draws a crisp 11x7 pixel flag with a 1px dark frame (13x9 total, centered on x,y = top-left of 11x7 art).
+ */
+export function drawLanguageFlag(ctx, code, x, y, alpha = 1) {
+  const def = FLAG_PIXEL_ART[code];
+  if (!def) return;
+  let canvas = cachedFlags.get(code);
+  if (!canvas) {
+    const h = def.rows.length;
+    const w = def.rows[0].length;
+    canvas = makeCanvas(w, h);
+    const fctx = canvas.getContext('2d');
+    for (let r = 0; r < h; r++) {
+      const row = def.rows[r];
+      for (let c = 0; c < w; c++) {
+        fctx.fillStyle = def.palette[row[c]] || '#000000';
+        fctx.fillRect(c, r, 1, 1);
+      }
+    }
+    cachedFlags.set(code, canvas);
+  }
+  const dx = Math.round(x);
+  const dy = Math.round(y);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#060913';
+  ctx.fillRect(dx - 1, dy - 1, canvas.width + 2, canvas.height + 2);
+  ctx.drawImage(canvas, dx, dy);
+  ctx.restore();
 }
