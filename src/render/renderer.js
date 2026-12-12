@@ -12,7 +12,8 @@ import {
 } from '../config.js';
 import { PIECE_TYPES } from '../data/tetrominos.js';
 import { LANGUAGES, LANGUAGE_ORDER } from '../data/languages.js';
-import { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText } from './sprites.js';
+import { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText, drawMicroText } from './sprites.js';
+import { VERSION } from '../version.js';
 
 const LOGO_WORD = 'TEXTRIX';
 const DANGER_TAPE = `DANGER${DANGER_BAR}${DANGER_BAR}${DANGER_BAR}`;
@@ -762,6 +763,11 @@ export class Renderer {
     // Bottom centered footer lines
     drawText(ctx, '© 2026 DREAN64', CANVAS_1P_W / 2, 206, '#6f87c7', 'center', '#000000');
     drawText(ctx, 'HTTP://DREAN64.ITCH.IO', CANVAS_1P_W / 2, 218, '#6f87c7', 'center', '#000000');
+    this._drawVersionStamp(CANVAS_1P_W, CANVAS_1P_H);
+  }
+
+  _drawVersionStamp(w, h) {
+    drawMicroText(this.ctx, VERSION, w - 3, h - 7, '#5c70a3', 'right', '#000000');
   }
 
   render1P(dt, board, meta) {

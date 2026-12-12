@@ -142,6 +142,70 @@ export function drawText(ctx, text, x, y, color = '#ffffff', align = 'left', sha
   }
 }
 
+// Minimal 3x5 micro pixel font for subtle version stamps (e.g. "v1.1")
+const MICRO_FONT_3X5 = {
+  '0': ['111', '101', '101', '101', '111'],
+  '1': ['010', '110', '010', '010', '111'],
+  '2': ['111', '001', '111', '100', '111'],
+  '3': ['111', '001', '011', '001', '111'],
+  '4': ['101', '101', '111', '001', '001'],
+  '5': ['111', '100', '111', '001', '111'],
+  '6': ['111', '100', '111', '101', '111'],
+  '7': ['111', '001', '001', '010', '010'],
+  '8': ['111', '101', '111', '101', '111'],
+  '9': ['111', '101', '111', '001', '111'],
+  'v': ['000', '101', '101', '101', '010'],
+  'V': ['101', '101', '101', '101', '010'],
+  'a': ['000', '011', '101', '111', '101'],
+  'b': ['100', '110', '101', '101', '110'],
+  'r': ['000', '110', '100', '100', '100'],
+  'c': ['000', '011', '100', '100', '011'],
+  '.': ['0', '0', '0', '0', '1'],
+  '-': ['000', '000', '111', '000', '000'],
+  ' ': ['00', '00', '00', '00', '00'],
+};
+
+/**
+ * Draws crisp minimal 3x5 pixel text (1px spacing between glyphs).
+ */
+export function drawMicroText(ctx, text, x, y, color = '#6f87c7', align = 'left', shadowColor = null) {
+  const str = String(text);
+  if (str.length === 0) return;
+
+  const glyphs = [];
+  let totalW = 0;
+  for (let i = 0; i < str.length; i++) {
+    const g = MICRO_FONT_3X5[str[i]] || MICRO_FONT_3X5[str[i].toLowerCase()] || MICRO_FONT_3X5[' '];
+    glyphs.push(g);
+    totalW += g[0].length + (i > 0 ? 1 : 0);
+  }
+
+  let ox = Math.round(x);
+  const oy = Math.round(y);
+  if (align === 'right') ox = Math.round(x - totalW);
+  else if (align === 'center') ox = Math.round(x - totalW / 2);
+
+  const paint = (fill, dx, dy) => {
+    ctx.fillStyle = fill;
+    let cx = ox + dx;
+    for (let gi = 0; gi < glyphs.length; gi++) {
+      const g = glyphs[gi];
+      const gw = g[0].length;
+      for (let r = 0; r < g.length; r++) {
+        for (let c = 0; c < gw; c++) {
+          if (g[r][c] === '1') {
+            ctx.fillRect(cx + c, oy + dy + r, 1, 1);
+          }
+        }
+      }
+      cx += gw + 1;
+    }
+  };
+
+  if (shadowColor) paint(shadowColor, 1, 1);
+  paint(color, 0, 0);
+}
+
 // 4 hand-crafted 11x11 cracked granite textures in shades of grey with a 2px chiseled stone bevel:
 // H = highlight (quartz fleck / sunlit crack rim), L = light grain / inner top-left bevel,
 // B = mid granite body, D = dark mica / inner bottom-right bevel, S = deep crack / outer dark seam
