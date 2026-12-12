@@ -24,8 +24,8 @@ export class DebugPanel {
       rows = [['LETTERS FELL', String(app.boards[0].lettersFallen)]];
     } else {
       rows = [
-        ['P1 FELL', String(app.boards[0].lettersFallen)],
-        ['P2 FELL', String(app.boards[1].lettersFallen)],
+        ['1UP FELL', String(app.boards[0].lettersFallen)],
+        ['2UP FELL', String(app.boards[1].lettersFallen)],
       ];
     }
 

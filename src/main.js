@@ -11,6 +11,7 @@ import { LANGUAGES, LANGUAGE_ORDER } from './data/languages.js';
 import { loadDictionary } from './engine/dictionary.js';
 import { Board } from './engine/board.js';
 import { VersusManager } from './engine/versus.js';
+import { TutorialController } from './engine/tutorial.js';
 import { Renderer } from './render/renderer.js';
 import { RetroAudio } from './audio/synth.js';
 // #if DEBUG
@@ -114,14 +115,15 @@ class TextrixApp {
     this.debugPanel = new DebugPanel();
 // #endif
 
-    this.screen = 'menu'; // 'menu' | 'playing'
+    this.screen = 'menu'; // 'menu' | 'playing' | 'tutorial'
     this.paused = false;
     this.autoPaused = false;
     this.confirmQuit = false;
     this.renderSkipped = false;
+    this.tutorial = null;
 
     this.menuState = {
-      cursor: 0, // 0=mode, 1=lang, 2=music, 3=start
+      cursor: 0, // 0=mode, 1=lang, 2=music, 3=tutorial
       mode: 1,   // 1 or 2
       lang: 'en',
       music: true,
@@ -246,6 +248,7 @@ class TextrixApp {
 
   _returnToMenu() {
     this.screen = 'menu';
+    this.tutorial = null;
     this.paused = false;
     this.autoPaused = false;
     this.confirmQuit = false;
@@ -259,6 +262,23 @@ class TextrixApp {
     this.menuState.highScore = loadHighScore(this.menuState.lang);
     this._resizeCanvas();
     this._announce('Returned to main menu.');
+  }
+
+  async _startTutorial() {
+    this.audio.unlock();
+    const langCode = this.menuState.lang;
+    const dictEntry = await loadDictionary(langCode).catch(() => ({ words: new Set() }));
+    const langPack = LANGUAGES[langCode];
+    this.tutorial = new TutorialController(langPack, dictEntry.words);
+    this.screen = 'tutorial';
+    this.paused = false;
+    this.autoPaused = false;
+    this.confirmQuit = false;
+    if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
+      this.audio.playMenuMusic();
+    }
+    this._resizeCanvas();
+    this._announce(`Tutorial step 1 of ${this.tutorial.totalSteps}: ${this.tutorial.currentStep.title}`);
   }
 
   _togglePause() {
@@ -284,7 +304,7 @@ class TextrixApp {
 
   _setAutoPaused(shouldPause) {
     if (shouldPause) {
-      if (this.screen === 'menu') {
+      if (this.screen === 'menu' || this.screen === 'tutorial') {
         this.audio.stopMusic();
         return;
       }
@@ -295,7 +315,7 @@ class TextrixApp {
       this.inputs[1].reset();
       this._render(0);
     } else {
-      if (this.screen === 'menu') {
+      if (this.screen === 'menu' || this.screen === 'tutorial') {
         if (this.menuState.music && this.audio.musicEnabled) {
           this.audio.playMenuMusic();
         }
@@ -318,7 +338,7 @@ class TextrixApp {
     this.audio.setMusicEnabled(next);
     this.menuState.music = next;
     if (next) {
-      if (this.screen === 'menu') {
+      if (this.screen === 'menu' || this.screen === 'tutorial') {
         this.audio.playMenuMusic();
       } else if (this.screen === 'playing' && !this.paused && !this.autoPaused && !this._isRoundEnded()) {
         this.audio.startMusic();
@@ -407,23 +427,48 @@ class TextrixApp {
       return;
     }
 
+    if (this.screen === 'tutorial' && this.tutorial) {
+      if (code === 'ArrowLeft') {
+        if (this.tutorial.prev()) {
+          this.audio.playSfx('menuMove');
+          this._announce(`Tutorial step ${this.tutorial.stepIndex + 1} of ${this.tutorial.totalSteps}: ${this.tutorial.currentStep.title}`);
+        }
+      } else if (code === 'ArrowRight') {
+        if (this.tutorial.next()) {
+          this.audio.playSfx('menuMove');
+          this._announce(`Tutorial step ${this.tutorial.stepIndex + 1} of ${this.tutorial.totalSteps}: ${this.tutorial.currentStep.title}`);
+        } else {
+          this.audio.playSfx('menuSelect');
+          this._returnToMenu();
+        }
+      } else if (code === 'Escape') {
+        this.audio.playSfx('menuMove');
+        this._returnToMenu();
+      }
+      return;
+    }
+
     if (this.screen === 'menu') {
       if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
         this.audio.playMenuMusic();
       }
       if (code === 'ArrowUp') {
-        this.menuState.cursor = (this.menuState.cursor + 2) % 3;
+        this.menuState.cursor = (this.menuState.cursor + 3) % 4;
         this.audio.playSfx('menuMove');
       } else if (code === 'ArrowDown') {
-        this.menuState.cursor = (this.menuState.cursor + 1) % 3;
+        this.menuState.cursor = (this.menuState.cursor + 1) % 4;
         this.audio.playSfx('menuMove');
       } else if (code === 'ArrowLeft') {
-        this._adjustMenuOption(this.menuState.cursor, -1, false);
+        if (this.menuState.cursor < 3) this._adjustMenuOption(this.menuState.cursor, -1, false);
       } else if (code === 'ArrowRight') {
-        this._adjustMenuOption(this.menuState.cursor, 1, false);
+        if (this.menuState.cursor < 3) this._adjustMenuOption(this.menuState.cursor, 1, false);
       } else if (code === 'Enter' || code === 'Space') {
         this.audio.playSfx('menuSelect');
-        this._startGame(true);
+        if (this.menuState.cursor === 3) {
+          this._startTutorial();
+        } else {
+          this._startGame(true);
+        }
       }
       return;
     }
@@ -547,6 +592,10 @@ class TextrixApp {
         if (hb.id === 'start') {
           this.audio.playSfx('menuSelect');
           this._startGame(true);
+        } else if (hb.id === 'tutorial') {
+          this.menuState.cursor = 3;
+          this.audio.playSfx('menuSelect');
+          this._startTutorial();
         } else {
           this.menuState.cursor = hb.index;
           this._selectMenuValue(hb.index, hb.value);
@@ -637,6 +686,10 @@ class TextrixApp {
   }
 
   _update(dt) {
+    if (this.screen === 'tutorial' && this.tutorial) {
+      this.tutorial.update(dt);
+      return;
+    }
     if (this.screen !== 'playing' || this.paused || this.autoPaused) return;
     this._pollGamepads();
 
@@ -678,6 +731,8 @@ class TextrixApp {
 
     if (this.screen === 'menu') {
       this.renderer.renderMenu(dt, this.menuState);
+    } else if (this.screen === 'tutorial' && this.tutorial) {
+      this.renderer.renderTutorial(dt, this.tutorial, meta);
     } else if (this.menuState.mode === 1) {
       this.renderer.render1P(dt, this.boards[0], meta);
     } else {

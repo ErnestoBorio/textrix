@@ -181,6 +181,7 @@ export class Board {
     const maxCheck = Math.min(MAX_WORD_LEN, run.length);
     for (let len = MIN_WORD_LEN; len <= maxCheck; len++) {
       const sub = run.slice(run.length - len);
+      if (len === 3 && sub[0] === sub[1] && sub[1] === sub[2]) return true;
       const rev = sub.split('').reverse().join('');
       if (this.dictSet && (this.dictSet.has(sub) || this.dictSet.has(rev))) return true;
     }
@@ -626,7 +627,7 @@ export class Board {
 
     for (let wi = 0; wi < result.matchedWords.length; wi++) {
       const m = result.matchedWords[wi];
-      if (m.word.length > this.longestWord.length) this.longestWord = m.word;
+      if (!m.isTriple && m.word.length > this.longestWord.length) this.longestWord = m.word;
       if (m.finalScore > this.bestWordScore) this.bestWordScore = m.finalScore;
       this.recentWords.unshift({
         word: m.word,

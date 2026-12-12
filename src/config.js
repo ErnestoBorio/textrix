@@ -30,7 +30,7 @@ export const FALL_SPEED_PER_WORD = 0;       // Level-ups handle match progressio
 export const MAX_FALL_SPEED = 48;           // High-level speed cap (~4.4 cells/s, still readable)
 export const SOFT_DROP_START_SPEED = 55;    // Immediate responsive starting speed when holding Down (px/s)
 export const SOFT_DROP_QUAD_ACCEL = 1600;   // Quadratic velocity ramp while holding Down (v = v0 + k*t^2, px/s^3)
-export const SOFT_DROP_MAX_SPEED = 900;     // Terminal velocity cap while holding Down (px/s)
+export const SOFT_DROP_MAX_SPEED = 1250;    // Terminal velocity cap while holding Down (px/s)
 export const LOCK_DELAY = 0.45;             // Time grounded before locking (normal landing)
 export const SOFT_DROP_LOCK_DELAY = 0.15;   // Time grounded before locking while holding Down
 export const MAX_LOCK_RESETS = 12;          // Max move resets while grounded
@@ -63,6 +63,7 @@ export const WORD_LENGTH_MULT = {
 };
 
 export const MULT_COLOR_MATCH = 3;          // All tiles in word share the same block color
+export const TRIPLE_MATCH_FACTOR = 6;       // Base score factor for 3 identical letters in a line (lower than real 3-letter words)
 export const MULT_DIAGONAL = 2;             // Diagonal word bonus (harder than orthogonal)
 export const MULT_BACKWARD = 2;             // Backwards word bonus (R->L or B->T)
 export const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)

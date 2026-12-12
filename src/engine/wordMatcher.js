@@ -4,6 +4,7 @@ import {
   MIN_WORD_LEN,
   MAX_WORD_LEN,
   WORD_LENGTH_MULT,
+  TRIPLE_MATCH_FACTOR,
   MULT_COLOR_MATCH,
   MULT_DIAGONAL,
   MULT_BACKWARD,
@@ -101,10 +102,22 @@ function resolveWord(sliceCells, dictSet, langPack) {
 }
 
 /**
+ * Checks if a 3-cell slice consists of 3 identical real letters (wildcards '*' do not count).
+ */
+function resolveTriple(sliceCells) {
+  if (sliceCells.length !== 3) return null;
+  const a = sliceCells[0].cell.letter;
+  const b = sliceCells[1].cell.letter;
+  const c = sliceCells[2].cell.letter;
+  if (a === '*' || b === '*' || c === '*') return null;
+  return a === b && b === c ? a.repeat(3) : null;
+}
+
+/**
  * Computes the intrinsic score of a word candidate so equal-length overlapping
  * words can be tie-broken by highest score & color multiplier.
  */
-function scoreCandidate(word, sliceCells, langPack) {
+function scoreCandidate(word, sliceCells, langPack, isTriple = false) {
   let letterSum = 0;
   let firstColor = null;
   let sameColor = true;
@@ -125,7 +138,7 @@ function scoreCandidate(word, sliceCells, langPack) {
   }
 
   const colorMatch = sameColor && firstColor !== null;
-  const lenFactor = WORD_LENGTH_MULT[word.length] || word.length * 14;
+  const lenFactor = isTriple ? TRIPLE_MATCH_FACTOR : (WORD_LENGTH_MULT[word.length] || word.length * 14);
   const colorMult = colorMatch ? MULT_COLOR_MATCH : 1;
   const baseScore = Math.round(letterSum * lenFactor * colorMult);
 
@@ -167,27 +180,35 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
 
       const fwdWord = resolveWord(slice, dictSet, langPack);
       const revWord = resolveWord(revSlice, dictSet, langPack);
+      const tripleWord = !fwdWord && !revWord && len === 3 ? resolveTriple(slice) : null;
 
-      if (!fwdWord && !revWord) continue;
+      if (!fwdWord && !revWord && !tripleWord) continue;
 
       let chosenWord = null;
       let chosenSlice = null;
       let chosenInfo = null;
       let isBackward = false;
+      let isTriple = false;
 
       if (fwdWord) {
         chosenWord = fwdWord;
         chosenSlice = slice;
-        chosenInfo = scoreCandidate(fwdWord, slice, langPack);
+        chosenInfo = scoreCandidate(fwdWord, slice, langPack, false);
       }
       if (revWord && revWord !== fwdWord) {
-        const revInfo = scoreCandidate(revWord, revSlice, langPack);
+        const revInfo = scoreCandidate(revWord, revSlice, langPack, false);
         if (!chosenInfo || revInfo.baseScore > chosenInfo.baseScore) {
           chosenWord = revWord;
           chosenSlice = revSlice;
           chosenInfo = revInfo;
           isBackward = true;
         }
+      }
+      if (!chosenWord && tripleWord) {
+        chosenWord = tripleWord;
+        chosenSlice = slice;
+        chosenInfo = scoreCandidate(tripleWord, slice, langPack, true);
+        isTriple = true;
       }
 
       byEnd[s + len].push({
@@ -197,6 +218,7 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
         word: chosenWord,
         orientation,
         isBackward,
+        isTriple,
         cells: chosenSlice.map((item) => ({ r: item.r, c: item.c })),
         ...chosenInfo,
       });
@@ -337,6 +359,7 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
       extraMult *= MULT_BACKWARD;
       badges.push(`REV x${MULT_BACKWARD}`);
     }
+    if (m.isTriple) badges.push('TRIPLE');
     if (m.colorMatch) badges.push(`COLOR x${MULT_COLOR_MATCH}`);
     if (hasCrossword) {
       extraMult *= MULT_CROSSWORD;

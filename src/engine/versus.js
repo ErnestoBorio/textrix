@@ -72,7 +72,7 @@ export class VersusManager {
     }
 
     if (rowsToSend > 0 || cursesToSend > 0) {
-      const pTag = attackerIndex === 0 ? 'P1' : 'P2';
+      const pTag = attackerIndex === 0 ? '1UP' : '2UP';
       const parts = [];
       if (rowsToSend > 0) parts.push(`+${rowsToSend}ROW`);
       if (cursesToSend > 0) parts.push(`CURSE`);

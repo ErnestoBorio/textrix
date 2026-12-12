@@ -33,10 +33,10 @@ function getFontBytes() {
  * Maps a JS character to its cell index in assets/fantasy.png:
  * - Standard printable ASCII (32..126) maps directly to its ASCII code
  * - '©' -> 127, 'Ñ' -> 128, 'ñ' -> 129, '←' -> 130, '↓' -> 131, '→' -> 132, '↑' -> 133
- * - '\uE000' -> 134 (double hazard slash), '\uE001' -> 135 (thick / hazard bar), '\uE002' -> 136 (thick chevron >)
+ * - '\uE001' -> 134 (thick chevron > for DANGER >>> bar)
  */
 export const DANGER_BAR = '\uE001';
-export const DANGER_CHEVRON = '\uE002';
+export const DANGER_CHEVRON = '\uE001';
 
 function charToFontCode(ch) {
   if (!ch) return 32;
@@ -49,9 +49,7 @@ function charToFontCode(ch) {
   if (ch === '↓') return 131;
   if (ch === '→') return 132;
   if (ch === '↑') return 133;
-  if (ch === '\uE000') return 134;
-  if (ch === '\uE001') return 135;
-  if (ch === '\uE002') return 136;
+  if (ch === '\uE001') return 134;
   return 32;
 }
 

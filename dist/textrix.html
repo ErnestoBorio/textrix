@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TEXTRIX — Retro Word Tetris</title>
+  <title>TEXTRIX</title>
   <style>
 :root {
   color-scheme: dark;
@@ -144,7 +144,7 @@ const FALL_SPEED_PER_WORD = 0;       // Level-ups handle match progression clean
 const MAX_FALL_SPEED = 48;           // High-level speed cap (~4.4 cells/s, still readable)
 const SOFT_DROP_START_SPEED = 55;    // Immediate responsive starting speed when holding Down (px/s)
 const SOFT_DROP_QUAD_ACCEL = 1600;   // Quadratic velocity ramp while holding Down (v = v0 + k*t^2, px/s^3)
-const SOFT_DROP_MAX_SPEED = 900;     // Terminal velocity cap while holding Down (px/s)
+const SOFT_DROP_MAX_SPEED = 1250;    // Terminal velocity cap while holding Down (px/s)
 const LOCK_DELAY = 0.45;             // Time grounded before locking (normal landing)
 const SOFT_DROP_LOCK_DELAY = 0.15;   // Time grounded before locking while holding Down
 const MAX_LOCK_RESETS = 12;          // Max move resets while grounded
@@ -177,6 +177,7 @@ const WORD_LENGTH_MULT = {
 };
 
 const MULT_COLOR_MATCH = 3;          // All tiles in word share the same block color
+const TRIPLE_MATCH_FACTOR = 6;       // Base score factor for 3 identical letters in a line (lower than real 3-letter words)
 const MULT_DIAGONAL = 2;             // Diagonal word bonus (harder than orthogonal)
 const MULT_BACKWARD = 2;             // Backwards word bonus (R->L or B->T)
 const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)
@@ -231,6 +232,7 @@ __exp.WILDCARD_MIN_PIECES = WILDCARD_MIN_PIECES;
 __exp.WILDCARD_COOLDOWN_PIECES = WILDCARD_COOLDOWN_PIECES;
 __exp.WORD_LENGTH_MULT = WORD_LENGTH_MULT;
 __exp.MULT_COLOR_MATCH = MULT_COLOR_MATCH;
+__exp.TRIPLE_MATCH_FACTOR = TRIPLE_MATCH_FACTOR;
 __exp.MULT_DIAGONAL = MULT_DIAGONAL;
 __exp.MULT_BACKWARD = MULT_BACKWARD;
 __exp.MULT_CROSSWORD = MULT_CROSSWORD;
@@ -873,7 +875,7 @@ __exp.PieceBag = PieceBag;
 
 };
 __mods["engine/wordMatcher.js"] = function (__exp, __req) {
-const { COLS, ROWS, MIN_WORD_LEN, MAX_WORD_LEN, WORD_LENGTH_MULT, MULT_COLOR_MATCH, MULT_DIAGONAL, MULT_BACKWARD, MULT_CROSSWORD } = __req("config.js");
+const { COLS, ROWS, MIN_WORD_LEN, MAX_WORD_LEN, WORD_LENGTH_MULT, TRIPLE_MATCH_FACTOR, MULT_COLOR_MATCH, MULT_DIAGONAL, MULT_BACKWARD, MULT_CROSSWORD } = __req("config.js");
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 function cellKey(r, c) {
@@ -965,10 +967,22 @@ function resolveWord(sliceCells, dictSet, langPack) {
 }
 
 /**
+ * Checks if a 3-cell slice consists of 3 identical real letters (wildcards '*' do not count).
+ */
+function resolveTriple(sliceCells) {
+  if (sliceCells.length !== 3) return null;
+  const a = sliceCells[0].cell.letter;
+  const b = sliceCells[1].cell.letter;
+  const c = sliceCells[2].cell.letter;
+  if (a === '*' || b === '*' || c === '*') return null;
+  return a === b && b === c ? a.repeat(3) : null;
+}
+
+/**
  * Computes the intrinsic score of a word candidate so equal-length overlapping
  * words can be tie-broken by highest score & color multiplier.
  */
-function scoreCandidate(word, sliceCells, langPack) {
+function scoreCandidate(word, sliceCells, langPack, isTriple = false) {
   let letterSum = 0;
   let firstColor = null;
   let sameColor = true;
@@ -989,7 +1003,7 @@ function scoreCandidate(word, sliceCells, langPack) {
   }
 
   const colorMatch = sameColor && firstColor !== null;
-  const lenFactor = WORD_LENGTH_MULT[word.length] || word.length * 14;
+  const lenFactor = isTriple ? TRIPLE_MATCH_FACTOR : (WORD_LENGTH_MULT[word.length] || word.length * 14);
   const colorMult = colorMatch ? MULT_COLOR_MATCH : 1;
   const baseScore = Math.round(letterSum * lenFactor * colorMult);
 
@@ -1031,27 +1045,35 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
 
       const fwdWord = resolveWord(slice, dictSet, langPack);
       const revWord = resolveWord(revSlice, dictSet, langPack);
+      const tripleWord = !fwdWord && !revWord && len === 3 ? resolveTriple(slice) : null;
 
-      if (!fwdWord && !revWord) continue;
+      if (!fwdWord && !revWord && !tripleWord) continue;
 
       let chosenWord = null;
       let chosenSlice = null;
       let chosenInfo = null;
       let isBackward = false;
+      let isTriple = false;
 
       if (fwdWord) {
         chosenWord = fwdWord;
         chosenSlice = slice;
-        chosenInfo = scoreCandidate(fwdWord, slice, langPack);
+        chosenInfo = scoreCandidate(fwdWord, slice, langPack, false);
       }
       if (revWord && revWord !== fwdWord) {
-        const revInfo = scoreCandidate(revWord, revSlice, langPack);
+        const revInfo = scoreCandidate(revWord, revSlice, langPack, false);
         if (!chosenInfo || revInfo.baseScore > chosenInfo.baseScore) {
           chosenWord = revWord;
           chosenSlice = revSlice;
           chosenInfo = revInfo;
           isBackward = true;
         }
+      }
+      if (!chosenWord && tripleWord) {
+        chosenWord = tripleWord;
+        chosenSlice = slice;
+        chosenInfo = scoreCandidate(tripleWord, slice, langPack, true);
+        isTriple = true;
       }
 
       byEnd[s + len].push({
@@ -1061,6 +1083,7 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
         word: chosenWord,
         orientation,
         isBackward,
+        isTriple,
         cells: chosenSlice.map((item) => ({ r: item.r, c: item.c })),
         ...chosenInfo,
       });
@@ -1201,6 +1224,7 @@ function evaluateBoard(grid, activeCells, dictSet, langPack, level, cascadeChain
       extraMult *= MULT_BACKWARD;
       badges.push(`REV x${MULT_BACKWARD}`);
     }
+    if (m.isTriple) badges.push('TRIPLE');
     if (m.colorMatch) badges.push(`COLOR x${MULT_COLOR_MATCH}`);
     if (hasCrossword) {
       extraMult *= MULT_CROSSWORD;
@@ -1436,6 +1460,7 @@ class Board {
     const maxCheck = Math.min(MAX_WORD_LEN, run.length);
     for (let len = MIN_WORD_LEN; len <= maxCheck; len++) {
       const sub = run.slice(run.length - len);
+      if (len === 3 && sub[0] === sub[1] && sub[1] === sub[2]) return true;
       const rev = sub.split('').reverse().join('');
       if (this.dictSet && (this.dictSet.has(sub) || this.dictSet.has(rev))) return true;
     }
@@ -1881,7 +1906,7 @@ class Board {
 
     for (let wi = 0; wi < result.matchedWords.length; wi++) {
       const m = result.matchedWords[wi];
-      if (m.word.length > this.longestWord.length) this.longestWord = m.word;
+      if (!m.isTriple && m.word.length > this.longestWord.length) this.longestWord = m.word;
       if (m.finalScore > this.bestWordScore) this.bestWordScore = m.finalScore;
       this.recentWords.unshift({
         word: m.word,
@@ -2294,7 +2319,7 @@ class VersusManager {
     }
 
     if (rowsToSend > 0 || cursesToSend > 0) {
-      const pTag = attackerIndex === 0 ? 'P1' : 'P2';
+      const pTag = attackerIndex === 0 ? '1UP' : '2UP';
       const parts = [];
       if (rowsToSend > 0) parts.push(`+${rowsToSend}ROW`);
       if (cursesToSend > 0) parts.push(`CURSE`);
@@ -2313,13 +2338,543 @@ class VersusManager {
 __exp.VersusManager = VersusManager;
 
 };
+__mods["engine/tutorial.js"] = function (__exp, __req) {
+const { TILE, UI_TILE, COLS, ROWS } = __req("config.js");
+const { Board } = __req("engine/board.js");
+const BOARD_X = 116;
+const BOARD_Y = 10;
+
+function cell(letter, colorId, extra = {}) {
+  return {
+    letter,
+    colorId,
+    type: 'normal',
+    cursed: false,
+    age: 0,
+    rotten: false,
+    ...extra,
+  };
+}
+
+function emptyGrid() {
+  return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+}
+
+function makeQueuePiece(topL, topC, botL, botC) {
+  return {
+    type: topC,
+    size: 2,
+    rotation: 0,
+    isCursed: false,
+    cells: [
+      { dx: 0, dy: 0, letter: topL, colorId: topC, wildcard: false, cursed: false },
+      { dx: 0, dy: 1, letter: botL, colorId: botC, wildcard: false, cursed: false },
+    ],
+  };
+}
+
+function populateBaseRows(grid, rowsSpec) {
+  for (let i = 0; i < rowsSpec.length; i++) {
+    const r = ROWS - 1 - i;
+    const spec = rowsSpec[i];
+    for (let c = 0; c < spec.length && c < COLS; c++) {
+      const item = spec[c];
+      if (!item) continue;
+      grid[r][c] = cell(item[0], item[1], item[2] || {});
+    }
+  }
+}
+
+function cellRect(r, c, hCells = 1, wCells = 1, pad = 2) {
+  return {
+    x: BOARD_X + c * TILE - pad,
+    y: BOARD_Y + r * TILE - pad,
+    w: wCells * TILE + pad * 2,
+    h: hCells * TILE + pad * 2,
+  };
+}
+
+/**
+ * 11-step spotlight tutorial controller.
+ * Stages a deterministic 1P Board snapshot for each lesson with live animations
+ * (3D Z-flip, flashing matches, blast halo, wildcard morph sparks, danger scroll).
+ */
+class TutorialController {
+  constructor(langPack, dictSet) {
+    this.langPack = langPack;
+    this.dictSet = dictSet;
+    this.stepIndex = 0;
+    this.stepTime = 0;
+    this.animCycleTimer = 0;
+    this.board = new Board(0, langPack, dictSet);
+    this.steps = this._buildSteps();
+    this._applyStep(0);
+  }
+
+  get totalSteps() {
+    return this.steps.length;
+  }
+
+  get currentStep() {
+    return this.steps[this.stepIndex];
+  }
+
+  prev() {
+    if (this.stepIndex > 0) {
+      this._applyStep(this.stepIndex - 1);
+      return true;
+    }
+    return false;
+  }
+
+  next() {
+    if (this.stepIndex < this.steps.length - 1) {
+      this._applyStep(this.stepIndex + 1);
+      return true;
+    }
+    return false; // signals tutorial complete
+  }
+
+  _resetStagedBoard() {
+    const b = this.board;
+    b.grid = emptyGrid();
+    b.state = 'playing';
+    b.score = 0;
+    b.level = 1;
+    b.wordsCount = 0;
+    b.lettersFallen = 0;
+    b.maxChain = 1;
+    b.longestWord = '';
+    b.bestWordScore = 0;
+    b.recentWords = [];
+    b.activePiece = null;
+    b.queueSlide = 0;
+    b.softDropping = false;
+    b.slowTimeTimer = 0;
+    b.cascadeChain = 0;
+    b.clearTimer = 0;
+    b.pendingClear = null;
+    b.fallingBlocks = [];
+    b.pendingGarbage = 0;
+    b.incomingCurseNotice = 0;
+    b.popups = [];
+    b.particles = [];
+    b.shakeTimer = 0;
+    b.dangerRow = 1;
+    b.dangerVisualY = 1 * TILE;
+    b.dangerScroll = 0;
+    b.dangerCycle = 0;
+    b.dangerActive = false;
+    b.gameOverClearSet = null;
+    b.gameOverCleared = false;
+    b.nextQueue = [
+      makeQueuePiece('R', 'I', 'E', 'O'),
+      makeQueuePiece('S', 'T', 'A', 'S'),
+      makeQueuePiece('T', 'Z', 'O', 'J'),
+      makeQueuePiece('N', 'L', 'I', 'I'),
+      makeQueuePiece('D', 'S', 'U', 'T'),
+    ];
+    return b;
+  }
+
+  _applyStep(index) {
+    this.stepIndex = index;
+    this.stepTime = 0;
+    this.animCycleTimer = 0;
+    const b = this._resetStagedBoard();
+    const step = this.steps[index];
+    step.setup(b);
+  }
+
+  update(dt) {
+    this.stepTime += dt;
+    this.animCycleTimer += dt;
+    const b = this.board;
+    b.boardTime += dt;
+
+    if (b.activePiece && b.activePiece.flipAnim > 0) {
+      b.activePiece.flipAnim = Math.max(0, b.activePiece.flipAnim - dt / 0.18);
+    }
+    if (b.activePiece && b.activePiece.wildcardMorph > 0) {
+      b.activePiece.wildcardMorph = Math.max(0, b.activePiece.wildcardMorph - dt / 0.42);
+    }
+
+    // Update particles smoothly for sparkle effects
+    for (let i = b.particles.length - 1; i >= 0; i--) {
+      const pt = b.particles[i];
+      pt.age += dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 120 * dt;
+      if (pt.age >= pt.maxAge) b.particles.splice(i, 1);
+    }
+
+    // Step-specific live showcase animations
+    const step = this.currentStep;
+    if (step.animate) {
+      step.animate(b, dt, this);
+    }
+  }
+
+  _buildSteps() {
+    return [
+      // 1. Welcome & Playfield
+      {
+        title: 'WELCOME TO TEXTRIX',
+        lines: [
+          'DROP LETTERS INTO THE',
+          'WELL TO SPELL 3+ LETTER',
+          'WORDS AND KEEP YOUR',
+          'STACK LOW.',
+        ],
+        spotlights: [{ x: BOARD_X - 2, y: BOARD_Y + 14 * TILE, w: COLS * TILE + 4, h: 6 * TILE + 2 }],
+        balloon: { x: 46, y: 26, w: 228, dir: 'down', tx: BOARD_X + 44, ty: BOARD_Y + 14 * TILE },
+        setup: (b) => {
+          populateBaseRows(b.grid, [
+            [['M', 'J'], ['O', 'I'], ['R', 'L'], ['T', 'S'], ['A', 'O'], ['L', 'Z'], ['P', 'T'], ['N', 'I']],
+            [null, ['C', 'Z'], ['A', 'T'], null, ['S', 'I'], ['E', 'S'], null, ['R', 'O']],
+          ]);
+          b.activePiece = {
+            type: 'I', size: 2, rotation: 0, x: 3, y: 15 * TILE,
+            cells: makeQueuePiece('B', 'T', 'E', 'O').cells,
+            isCursed: false, flipAnim: 0, wildcardMorph: 0,
+          };
+        },
+      },
+
+      // 2. The 2-Letter Piece & Moving
+      {
+        title: 'MOVING PIECES',
+        lines: [
+          'EACH PIECE HAS TWO',
+          'STACKED LETTERS.',
+          'USE ← → TO MOVE AND',
+          'HOLD ↓ TO DROP FASTER.',
+        ],
+        spotlights: [cellRect(3, 4, 2, 1, 4)],
+        balloon: { x: 46, y: 94, w: 228, dir: 'up', tx: BOARD_X + 4.5 * TILE, ty: BOARD_Y + 5 * TILE + 4 },
+        setup: (b) => {
+          populateBaseRows(b.grid, [
+            [['S', 'I'], ['A', 'O'], ['R', 'T'], ['N', 'S'], ['D', 'Z'], ['L', 'J'], ['P', 'L'], ['M', 'I']],
+            [['T', 'S'], null, ['E', 'I'], ['O', 'L'], null, ['A', 'T'], ['R', 'O'], null],
+          ]);
+          b.activePiece = {
+            type: 'I', size: 2, rotation: 0, x: 4, y: 3 * TILE,
+            cells: makeQueuePiece('C', 'I', 'A', 'Z').cells,
+            isCursed: false, flipAnim: 0, wildcardMorph: 0,
+          };
+        },
+      },
+
+      // 3. Flipping Letters (Up)
+      {
+        title: 'FLIP LETTERS (↑)',
+        lines: [
+          'PRESS ↑ TO FLIP THE',
+          'TWO LETTERS SO EITHER',
+          'ONE LANDS ON TOP OR',
+          'ON THE BOTTOM.',
+        ],
+        spotlights: [cellRect(3, 4, 2, 1, 5)],
+        balloon: { x: 46, y: 96, w: 228, dir: 'up', tx: BOARD_X + 4.5 * TILE, ty: BOARD_Y + 5 * TILE + 5 },
+        setup: (b) => {
+          populateBaseRows(b.grid, [
+            [['S', 'I'], ['A', 'O'], ['R', 'T'], ['N', 'S'], ['D', 'Z'], ['L', 'J'], ['P', 'L'], ['M', 'I']],
+            [['T', 'S'], null, ['E', 'I'], ['O', 'L'], null, ['A', 'T'], ['R', 'O'], null],
+          ]);
+          b.activePiece = {
+            type: 'Z', size: 2, rotation: 0, x: 4, y: 3 * TILE,
+            cells: makeQueuePiece('T', 'Z', 'C', 'I').cells,
+            isCursed: false, flipAnim: 1.0, wildcardMorph: 0,
+          };
+        },
+        animate: (b, _dt, ctrl) => {
+          if (ctrl.animCycleTimer >= 1.25 && b.activePiece) {
+            ctrl.animCycleTimer = 0;
+            const c = b.activePiece.cells;
+            [c[0].letter, c[1].letter] = [c[1].letter, c[0].letter];
+            [c[0].colorId, c[1].colorId] = [c[1].colorId, c[0].colorId];
+            b.activePiece.flipAnim = 1.0;
+          }
+        },
+      },
+
+      // 4. The Upcoming Queue
+      {
+        title: 'NEXT QUEUE',
+        lines: [
+          'PREVIEWS THE NEXT FIVE',
+          'PIECES TO DROP.',
+          'THE HIGHLIGHTED LEFT',
+          'SLOT DROPS NEXT.',
+        ],
+        spotlights: [{ x: 216, y: 8, w: 92, h: 34 }],
+        balloon: { x: 24, y: 58, w: 220, dir: 'up', tx: 230, ty: 42 },
+        setup: (b) => {
+          populateBaseRows(b.grid, [
+            [['M', 'J'], ['A', 'I'], ['R', 'L'], ['T', 'S'], ['E', 'O'], ['L', 'Z'], ['P', 'T'], ['N', 'I']],
+          ]);
+        },
+      },
+
+      // 5. Forming Words & Cascades
+      {
+        title: 'WORDS & CHAINS',
+        lines: [
+          'SPELL 3-9 LETTER WORDS',
+          'IN ALL 8 DIRECTIONS:',
+          'ACROSS, DOWN, DIAGONAL',
+          'OR BACKWARDS!',
+        ],
+        spotlights: [cellRect(17, 1, 3, 4, 3)],
+        balloon: { x: 44, y: 34, w: 232, dir: 'down', tx: BOARD_X + 2.5 * TILE, ty: BOARD_Y + 17 * TILE - 3 },
+        setup: (b) => {
+          populateBaseRows(b.grid, [
+            [['M', 'J'], ['C', 'I'], ['A', 'O'], ['T', 'S'], ['R', 'L'], ['P', 'T'], ['N', 'Z'], ['B', 'J']],
+            [null, ['D', 'Z'], ['O', 'T'], ['G', 'L'], null, ['E', 'I'], null, null],
+            [null, null, ['S', 'S'], null, null, null, null, null],
+          ]);
+          b.state = 'clearing';
+          b.pendingClear = {
+            clearSet: new Set(['19,1', '19,2', '19,3']),
+            blastSet: new Set(),
+          };
+          b.popups = [{
+            text: 'CAT +50',
+            subtext: '',
+            x: 2.5 * TILE,
+            y: 16 * TILE,
+            h: 11,
+            vy: 0,
+            age: 0.2,
+            maxAge: 99,
+            color: '#a8ff78',
+          }];
+        },
+      },
+
+      // 6. Bonuses & Multipliers
+      {
+        title: 'BONUSES & COMBOS',
+        lines: [
+          'SAME COLOR: x3 SCORE!',
+          'DIAGONAL / BACKWARD: x2',
+          '2+ WORDS AT ONCE: x2',
+          'RARE LETTERS PAY MORE!',
+        ],
+        spotlights: [cellRect(16, 2, 4, 4, 3)],
+        balloon: { x: 42, y: 24, w: 236, dir: 'down', tx: BOARD_X + 3.5 * TILE, ty: BOARD_Y + 16 * TILE - 3 },
+        setup: (b) => {
+          populateBaseRows(b.grid, [
+            [['R', 'L'], ['P', 'T'], ['S', 'I'], ['M', 'Z'], ['E', 'O'], ['N', 'S'], ['D', 'J'], ['B', 'L']],
+            [['L', 'O'], ['B', 'S'], ['R', 'J'], ['U', 'I'], ['P', 'Z'], ['T', 'O'], null, null],
+            [null, null, ['O', 'L'], ['A', 'T'], ['N', 'I'], null, null, null],
+          ]);
+          b.state = 'clearing';
+          b.pendingClear = {
+            clearSet: new Set(['19,2', '18,3', '17,4']),
+            blastSet: new Set(),
+          };
+          b.popups = [{
+            text: 'SUN +180',
+            subtext: 'DIAG x2 COLOR x3',
+            x: 4 * TILE,
+            y: 14 * TILE,
+            h: 19,
+            vy: 0,
+            age: 0.2,
+            maxAge: 99,
+            color: '#5ce1f6',
+          }];
+        },
+      },
+
+      // 7. Long Words & Blasts (4+ / 5+)
+      {
+        title: 'LONG WORDS & BLAST',
+        lines: [
+          '4 LETTERS: 4-WAY BLAST!',
+          '5+ LETTERS: 8-WAY BLAST',
+          'AND EARNS A SURPRISE',
+          'WILDCARD (*) BLOCK!',
+        ],
+        spotlights: [cellRect(18, 0, 2, 7, 2)],
+        balloon: { x: 42, y: 36, w: 236, dir: 'down', tx: BOARD_X + 3 * TILE, ty: BOARD_Y + 18 * TILE - 2 },
+        setup: (b) => {
+          populateBaseRows(b.grid, [
+            [['P', 'T'], ['W', 'I'], ['A', 'O'], ['T', 'S'], ['E', 'Z'], ['R', 'J'], ['N', 'L'], ['B', 'O']],
+            [['M', 'J'], ['Q', 'Z'], ['X', 'T'], ['K', 'L'], ['V', 'O'], ['Z', 'S'], ['G', 'I'], null],
+          ]);
+          const blasted = new Set([
+            '19,0', '19,6', '18,0', '18,1', '18,2', '18,3', '18,4', '18,5', '18,6',
+          ]);
+          b.state = 'clearing';
+          b.pendingClear = {
+            clearSet: blasted,
+            blastSet: blasted,
+          };
+          b.popups = [{
+            text: 'WATER +240',
+            subtext: 'BLAST+! WILD!',
+            x: 3.5 * TILE,
+            y: 15.5 * TILE,
+            h: 19,
+            vy: 0,
+            age: 0.2,
+            maxAge: 99,
+            color: '#a8ff78',
+          }];
+        },
+      },
+
+      // 8. Surprise Wildcard (*)
+      {
+        title: 'WILDCARD (*)',
+        lines: [
+          'RARE PRIZE! HIDDEN IN',
+          'QUEUE UNTIL IT SPAWNS.',
+          'MATCHES ANY LETTER AND',
+          'USES ITS BLOCK COLOR.',
+        ],
+        spotlights: [cellRect(1, 4, 2, 1, 5)],
+        balloon: { x: 42, y: 74, w: 236, dir: 'up', tx: BOARD_X + 4.5 * TILE, ty: BOARD_Y + 3 * TILE + 5 },
+        setup: (b) => {
+          populateBaseRows(b.grid, [
+            [['M', 'J'], ['C', 'I'], ['O', 'L'], ['T', 'I'], ['R', 'S'], ['P', 'T'], ['N', 'Z'], ['B', 'O']],
+            [['S', 'O'], null, ['A', 'Z'], null, ['E', 'T'], null, ['D', 'J'], null],
+          ]);
+          b.activePiece = {
+            type: 'I', size: 2, rotation: 0, x: 4, y: 1 * TILE,
+            cells: [
+              { dx: 0, dy: 0, letter: 'E', colorId: 'O', wildcard: false, cursed: false },
+              { dx: 0, dy: 1, letter: '*', colorId: 'I', wildcard: true, cursed: false },
+            ],
+            isCursed: false, flipAnim: 0, wildcardMorph: 1.0,
+          };
+          b._spawnSparks(4.5 * TILE, 2.5 * TILE, '#ffd000', 8);
+          b._spawnSparks(4.5 * TILE, 2.5 * TILE, '#ffffff', 5);
+        },
+        animate: (b, _dt, ctrl) => {
+          if (ctrl.animCycleTimer >= 1.5 && b.activePiece) {
+            ctrl.animCycleTimer = 0;
+            b.activePiece.wildcardMorph = 1.0;
+            b._spawnSparks(4.5 * TILE, 2.5 * TILE, '#ffd000', 8);
+            b._spawnSparks(4.5 * TILE, 2.5 * TILE, '#ffffff', 4);
+          }
+        },
+      },
+
+      // 9. Aging & Granite Stones
+      {
+        title: 'AGING & STONES',
+        lines: [
+          'OLD BLOCKS SLOWLY',
+          'PETRIFY (NO COLOR BONUS)',
+          'INTO STONE. MATCH NEXT',
+          'TO STONES TO SHATTER!',
+        ],
+        spotlights: [cellRect(18, 1, 2, 5, 3)],
+        balloon: { x: 40, y: 36, w: 240, dir: 'down', tx: BOARD_X + 3.5 * TILE, ty: BOARD_Y + 18 * TILE - 3 },
+        setup: (b) => {
+          populateBaseRows(b.grid, [
+            [
+              ['M', 'J'],
+              ['R', 'ROTTEN', { age: 42, rotten: true }],
+              ['#', 'GARBAGE', { type: 'garbage', stoneVariant: 1 }],
+              ['C', 'I'],
+              ['A', 'O'],
+              ['T', 'S'],
+              ['P', 'T'],
+              ['N', 'Z'],
+            ],
+            [null, null, ['#', 'GARBAGE', { type: 'garbage', stoneVariant: 2 }], ['E', 'L'], null, null, null, null],
+          ]);
+          b.state = 'clearing';
+          b.pendingClear = {
+            clearSet: new Set(['19,2', '19,3', '19,4', '19,5']),
+            blastSet: new Set(),
+          };
+        },
+      },
+
+      // 10. The Danger Line
+      {
+        title: 'THE DANGER LINE',
+        lines: [
+          'DROPS EVERY 30 LETTERS',
+          'AND ALARMS WHEN CLOSE.',
+          'CROSS THIS LINE AND',
+          "IT'S GAME OVER!",
+        ],
+        spotlights: [{ x: BOARD_X - 2, y: BOARD_Y + 6 * TILE - 2, w: COLS * TILE + 4, h: TILE + 4 }],
+        balloon: { x: 42, y: 112, w: 236, dir: 'up', tx: BOARD_X + 44, ty: BOARD_Y + 7 * TILE + 2 },
+        setup: (b) => {
+          b.dangerRow = 6;
+          b.dangerVisualY = 6 * TILE;
+          b.dangerActive = true;
+          for (let r = 8; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              if ((r + c) % 3 === 0 && r < 12) continue;
+              const letters = 'RSTLNMAEBCDGOP';
+              const colors = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
+              b.grid[r][c] = cell(letters[(r * 3 + c) % letters.length], colors[(r + c * 2) % colors.length]);
+            }
+          }
+        },
+        animate: (b, dt) => {
+          const dangerPeriod = 9 * UI_TILE;
+          b.dangerScroll = (b.dangerScroll + 32 * dt) % dangerPeriod;
+          b.dangerCycle += dt;
+        },
+      },
+
+      // 11. Score, Level, Words Log & 2P Tip
+      {
+        title: 'HUD & 2P VS',
+        lines: [
+          '8 WORDS = LEVEL UP',
+          '(FASTER + HIGHER PTS)',
+          'IN 2P VS, 4+ WORDS',
+          'SEND CURSES & LINES',
+          'TO THE OTHER PLAYER!',
+        ],
+        spotlights: [
+          { x: 12, y: 44, w: 92, h: 90 },
+          { x: 216, y: 43, w: 92, h: 189 },
+        ],
+        balloon: { x: 10, y: 138, w: 198, dir: 'right', tx: 216, ty: 184 },
+        setup: (b) => {
+          b.level = 3;
+          b.wordsCount = 19;
+          b.maxChain = 3;
+          b.score = 4820;
+          b.longestWord = 'WATER';
+          b.recentWords = [
+            { word: 'WATER', score: 720, mult: 2 },
+            { word: 'STAR', score: 360, mult: 3 },
+            { word: 'SUN', score: 180, mult: 2 },
+            { word: 'CAT', score: 90, mult: 1 },
+          ];
+          populateBaseRows(b.grid, [
+            [['M', 'J'], ['A', 'I'], ['R', 'L'], ['T', 'S'], ['E', 'O'], ['L', 'Z'], ['P', 'T'], ['N', 'I']],
+            [['S', 'O'], ['C', 'Z'], null, ['D', 'J'], ['O', 'T'], null, ['G', 'S'], null],
+          ]);
+        },
+      },
+    ];
+  }
+}
+
+__exp.TutorialController = TutorialController;
+
+};
 __mods["data/font8x8.js"] = function (__exp, __req) {
 // Auto-generated from assets/fantasy.png by scripts/build-font.mjs — do not edit manually.
 const FONT_CELL_SIZE = 8;
 const FONT_TILE_GLYPH_SIZE = 7;
 const FONT_GRID_COLS = 16;
 const FONT_GRID_ROWS = 16;
-const FONT_BITMAP_B64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGDw8GBgAGABsbCRIAAAAAABs/mxs/mwAfNbQfBbWfABiZgwYMGZGAHDY2HbczHYAGBgIEAAAAAAMGDAwMBgMADAYDAwMGDAAAGw4/jhsAAAAGBh+GBgAAAAAABgYCBAAAAAAfgAAAAAAAAAAABgYAAAGDBgwYMAAfMbm1s7GfAAYOHgYGBh+AHzGBhxwwP4AfMYGPAbGfAAOHjZm/gYGAP7A/AYGxnwAPGDA/MbGfAD+BgwYGDAwAHzGxnzGxnwAfMbGfgYMeAAAABgYABgYAAAAGAAYGDAADBgwYDAYDAAAAH4AfgAAADAYDAYMGDAAPGYGDBgAGAB85t7W3OJ8ABA4bGz+xsYA/GZmfGZm/AA8ZsDAwGY8APhsZmZmbPgA/mJoeGhi/gD+Ymh4aGDwADxmwMDOZjoAxsbG/sbGxgA8GBgYGBg8AB4MDAwMzHgAxszY8NjMxgDAwMDAwMD+AILG7v7WxsYAxub23s7GxgA4bMbGxmw4APzGxvzAwMAAfMbGxtbKdAL8xsb82MzGAHzGwHwGxnwAfhgYGBgYGADGxsbGxsZ8AMbGxmxsOBAAxsbG1v7uRADGxmw4bMbGAGZmZjwYGBgAfgYMGDBgfgA8MDAwMDA8AADAYDAYDAYAPAwMDAwMPAAQOGzGAAAAAAAAAAAAAH4AMBgIBAAAAAAAAHgMfMx2AMDA3ObGxvwAAAB8xsDGfAAGBnbOxsZ+AAAAfMb+wHwAHDYw/DAwMAAAfMbGfgZ8AMDA3ObGxsYAABgAOBgYPAAADAAMDGw4AMDAzNjw2MwAOBgYGBgYPAAAAOz+1tbGAAAA3ObGxsYAAAB8xsbGfAAAANzmxvzAAAAAds7GfgYAAADc5sDAwAAAAH7AfAb8ADAw/DAwMBwAAADGxsbOdgAAAMbGbDgQAAAAxtbW/mwAAADGbDhsxgAAAMbGfgZ8AAAAfgwYMH4AHDAwYDAwHAAYGBgAGBgYADgMDAYMDDgAADJ+TAAAAAB8xrqiusZ8AHyC5vbezsYAcpwA3ObGxgAQMH7+fjAQADg4OP58OBAAEBj8/vwYEAAQOHz+ODg4AMzMmZkzM2ZmHh48PHh48PDweDwePHjwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+const FONT_BITMAP_B64 = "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";
 
 __exp.FONT_CELL_SIZE = FONT_CELL_SIZE;
 __exp.FONT_TILE_GLYPH_SIZE = FONT_TILE_GLYPH_SIZE;
@@ -2380,10 +2935,10 @@ function getFontBytes() {
  * Maps a JS character to its cell index in assets/fantasy.png:
  * - Standard printable ASCII (32..126) maps directly to its ASCII code
  * - '©' -> 127, 'Ñ' -> 128, 'ñ' -> 129, '←' -> 130, '↓' -> 131, '→' -> 132, '↑' -> 133
- * - '\uE000' -> 134 (double hazard slash), '\uE001' -> 135 (thick / hazard bar), '\uE002' -> 136 (thick chevron >)
+ * - '\uE001' -> 134 (thick chevron > for DANGER >>> bar)
  */
 const DANGER_BAR = '\uE001';
-const DANGER_CHEVRON = '\uE002';
+const DANGER_CHEVRON = '\uE001';
 
 function charToFontCode(ch) {
   if (!ch) return 32;
@@ -2396,9 +2951,7 @@ function charToFontCode(ch) {
   if (ch === '↓') return 131;
   if (ch === '→') return 132;
   if (ch === '↑') return 133;
-  if (ch === '\uE000') return 134;
-  if (ch === '\uE001') return 135;
-  if (ch === '\uE002') return 136;
+  if (ch === '\uE001') return 134;
   return 32;
 }
 
@@ -3105,7 +3658,7 @@ class Renderer {
     const ctx = this.ctx;
     const queue = board.nextQueue || [];
     const count = queue.length;
-    const accent = label === 'P2' ? '#a8ff78' : '#5ce1f6';
+    const accent = label === '2UP' ? '#a8ff78' : '#5ce1f6';
     const pieceH = TILE * 2;
     const stripH = pieceH + 8; // 30px tall to fit 2-block vertical pieces cleanly
 
@@ -3140,8 +3693,9 @@ class Renderer {
     ctx.fillRect(nextX - 1, tileY - 1, TILE + 2, pieceH + 2);
 
     // Clip sliding pieces inside the tray track so newly entering pieces glide cleanly from the edge
-    const clipLeft = label && align === 'right' ? x + 24 : x + 2;
-    const clipRight = label && align === 'left' ? x + w - 24 : x + w - 2;
+    const labelPad = label ? label.length * 8 + 8 : 2;
+    const clipLeft = label && align === 'right' ? x + labelPad : x + 2;
+    const clipRight = label && align === 'left' ? x + w - labelPad : x + w - 2;
     ctx.save();
     ctx.beginPath();
     ctx.rect(clipLeft, y + 1, clipRight - clipLeft, stripH - 2);
@@ -3161,25 +3715,6 @@ class Renderer {
     }
 
     ctx.restore();
-  }
-
-  _drawGarbageMeter(board, x, y, h) {
-    const ctx = this.ctx;
-    // Subtle 1px dark-grey bounding rectangle around the 2px-wide inner track
-    ctx.fillStyle = '#2d3548';
-    ctx.fillRect(x, y, 4, h);
-    ctx.fillStyle = '#090d18';
-    ctx.fillRect(x + 1, y + 1, 2, h - 2);
-    const pips = Math.min(20, board.pendingGarbage);
-    for (let i = 0; i < pips; i++) {
-      ctx.fillStyle = i >= 8 ? '#ff3855' : '#ff8c42';
-      ctx.fillRect(x + 1, y + h - (i + 1) * 11 + 1, 2, 9);
-    }
-    if (board.bag.pendingCursePieces > 0) {
-      const pulse = Math.floor(this.time * 8) % 2 === 0;
-      ctx.fillStyle = pulse ? '#ff4da6' : '#8f1f58';
-      ctx.fillRect(x + 1, y + 1, 2, 7);
-    }
   }
 
   _hasMenuOverlap(x, y, exclude = null) {
@@ -3321,14 +3856,14 @@ class Renderer {
       const bob = Math.round(Math.sin(this.time * 6.2 - i * 0.75) * 3);
       const sprite = this.sprites.getBlockSprite(PIECE_TYPES[i % PIECE_TYPES.length], LOGO_WORD[i]);
       const lx = logoStartX + i * 14;
-      const ly = 44 + bob;
+      const ly = 28 + bob;
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
       ctx.fillRect(lx + 2, ly + 2, TILE, TILE);
       ctx.drawImage(sprite, lx, ly);
     }
 
-    // Menu box: 3 side-by-side option lines (x=36..284, y=78..162)
-    this._drawPanel(36, 78, 248, 84, '#3b4e82', 'rgba(10, 14, 26, 0.92)');
+    // Menu box: 3 option lines + centered TUTORIAL button (x=36..284, y=56..161)
+    this._drawPanel(36, 56, 248, 105, '#3b4e82', 'rgba(10, 14, 26, 0.92)');
 
     const optionRows = [
       {
@@ -3364,7 +3899,7 @@ class Renderer {
 
     for (let r = 0; r < optionRows.length; r++) {
       const row = optionRows[r];
-      const py = 86 + r * 24;
+      const py = 64 + r * 24;
       const ph = 17;
       const focused = menuState.cursor === r;
 
@@ -3430,14 +3965,51 @@ class Renderer {
       }
     }
 
-    // Subtle start prompt (Enter starts from any line; also clickable)
+    // Row 4 inside the same frame: centered TUTORIAL button (focusable via cursor === 3 or clickable)
+    const tutFocused = menuState.cursor === 3;
+    const tutY = 64 + 3 * 24; // 136
+    const tutH = 17;
+    const tutW = 112;
+    const tutX = Math.floor((CANVAS_1P_W - tutW) / 2);
+    if (tutFocused) {
+      ctx.fillStyle = 'rgba(30, 44, 82, 0.65)';
+      ctx.fillRect(40, tutY - 2, 240, tutH + 4);
+      drawText(ctx, '→', 43, tutY + 5, '#5ce1f6', 'left', '#000000');
+    }
+    ctx.fillStyle = tutFocused ? '#24528a' : '#1b355c';
+    ctx.fillRect(tutX, tutY, tutW, tutH);
+    ctx.fillStyle = tutFocused ? '#5ce1f6' : '#4a70a8';
+    ctx.fillRect(tutX, tutY, tutW, 1);
+    ctx.fillRect(tutX, tutY + tutH - 1, tutW, 1);
+    ctx.fillRect(tutX, tutY, 1, tutH);
+    ctx.fillRect(tutX + tutW - 1, tutY, 1, tutH);
+    drawText(
+      ctx,
+      'TUTORIAL',
+      CANVAS_1P_W / 2,
+      tutY + 5,
+      tutFocused ? '#ffe066' : '#ffffff',
+      'center',
+      '#000000'
+    );
+    this.menuHitboxes.push({
+      id: 'tutorial',
+      index: 3,
+      value: 'tutorial',
+      x: tutX,
+      y: tutY,
+      w: tutW,
+      h: tutH,
+    });
+
+    // Subtle start prompt below the menu frame (Enter starts from option lines; also clickable)
     const blink = Math.floor(this.time * 2.4) % 2 === 0;
     const startLabel = menuState.loading ? 'LOADING DICT...' : 'PRESS ENTER TO START';
     drawText(
       ctx,
       startLabel,
       CANVAS_1P_W / 2,
-      184,
+      178,
       menuState.loading ? '#ffe066' : (blink ? '#a8ff78' : '#5f9c60'),
       'center',
       '#000000'
@@ -3448,14 +4020,14 @@ class Renderer {
       index: -1,
       value: 'start',
       x: 72,
-      y: 178,
+      y: 173,
       w: 176,
-      h: 20,
+      h: 18,
     });
 
     // Bottom centered footer lines
-    drawText(ctx, '© 2026 DREAN64', CANVAS_1P_W / 2, 212, '#6f87c7', 'center', '#000000');
-    drawText(ctx, 'HTTP://DREAN64.ITCH.IO', CANVAS_1P_W / 2, 224, '#6f87c7', 'center', '#000000');
+    drawText(ctx, '© 2026 DREAN64', CANVAS_1P_W / 2, 206, '#6f87c7', 'center', '#000000');
+    drawText(ctx, 'HTTP://DREAN64.ITCH.IO', CANVAS_1P_W / 2, 218, '#6f87c7', 'center', '#000000');
   }
 
   render1P(dt, board, meta) {
@@ -3469,8 +4041,8 @@ class Renderer {
     const boardX = 116;
     const rx = 218;
 
-    // Left HUD panel (x: 14..102, w: 88 -> 10 chars inner)
-    this._drawPanel(lx, 10, 88, 220);
+    // Left HUD panel (x: 14..102, y: 8..232, flush with playfield outer border)
+    this._drawPanel(lx, 8, 88, 224);
     drawText(ctx, 'TEXTRIX', lx + 44, 17, '#5ce1f6', 'center', '#000000');
     drawText(ctx, LANGUAGES[meta.lang].name, lx + 44, 29, '#ffe066', 'center', '#000000');
 
@@ -3507,11 +4079,11 @@ class Renderer {
     // Center 8x20 playfield (88x220 at x=116, y=10)
     this._drawPlayfield(board, boardX, 10, meta.paused);
 
-    // Upcoming 2-block vertical pieces strip above the right HUD frame (y: 10..40)
-    this._drawUpcomingStrip(board, rx, 10, 88);
+    // Upcoming 2-block vertical pieces strip above the right HUD frame (y: 8..38, flush with playfield top border)
+    this._drawUpcomingStrip(board, rx, 8, 88);
 
-    // Right HUD panel starts below the 30px upcoming strip (x: 218..306, y: 45..230, h: 185)
-    this._drawPanel(rx, 45, 88, 185);
+    // Right HUD panel starts below the 30px upcoming strip (x: 218..306, y: 43..232, flush with playfield bottom border)
+    this._drawPanel(rx, 43, 88, 189);
     drawText(ctx, 'SCORE', rx + 6, 51, '#8fa6db');
     drawText(ctx, String(board.score), rx + 82, 61, '#ffe066', 'right', '#000000');
 
@@ -3557,58 +4129,52 @@ class Renderer {
       this.pauseDecoys.clear();
     }
 
-    // Symmetric 2P layout (388px = 10 + 88 + 4 + 4 + 4 + 168 + 4 + 4 + 4 + 88 + 10)
-    const p1X = 10;
-    const p1MeterX = p1X + BOARD_W + 4;
-    const hudX = p1MeterX + 8;
+    // Symmetric 2P layout (388px = 12 + 88 + 10 + 168 + 10 + 88 + 12)
+    const p1X = 12;
+    const hudX = p1X + BOARD_W + 10;
     const hudW = 168;
     const hudCX = hudX + hudW / 2;
-    const p2MeterX = hudX + hudW + 4;
-    const p2X = p2MeterX + 8;
+    const p2X = hudX + hudW + 10;
 
     const p1EndLines = versus.winner === null
       ? null
       : versus.winner === 0
-        ? [{ text: 'VICTORY', color: '#ffe066' }, { text: '1P WINS', color: '#a8ff78' }]
-        : [{ text: 'GAME OVER', color: '#ff5c6c' }, { text: '1P LOSE', color: '#ffffff' }];
+        ? [{ text: 'VICTORY', color: '#ffe066' }, { text: '1UP WINS', color: '#a8ff78' }]
+        : [{ text: 'GAME OVER', color: '#ff5c6c' }, { text: '1UP LOSE', color: '#ffffff' }];
     const p2EndLines = versus.winner === null
       ? null
       : versus.winner === 1
-        ? [{ text: 'VICTORY', color: '#ffe066' }, { text: '2P WINS', color: '#a8ff78' }]
-        : [{ text: 'GAME OVER', color: '#ff5c6c' }, { text: '2P LOSE', color: '#ffffff' }];
+        ? [{ text: 'VICTORY', color: '#ffe066' }, { text: '2UP WINS', color: '#a8ff78' }]
+        : [{ text: 'GAME OVER', color: '#ff5c6c' }, { text: '2UP LOSE', color: '#ffffff' }];
 
-    // P1 playfield + garbage gauge
+    // 1UP & 2UP playfields
     this._drawPlayfield(boards[0], p1X, 10, meta.paused, p1EndLines);
-    this._drawGarbageMeter(boards[0], p1MeterX, 10, BOARD_H);
-
-    // P2 playfield + garbage gauge
     this._drawPlayfield(boards[1], p2X, 10, meta.paused, p2EndLines);
-    this._drawGarbageMeter(boards[1], p2MeterX, 10, BOARD_H);
 
-    // Upcoming 2-block vertical piece strips above the middle HUD frame, each aligned toward its player's playfield
-    this._drawUpcomingStrip(boards[0], hudX, 10, hudW, 'P1', 'left');
-    this._drawUpcomingStrip(boards[1], hudX, 42, hudW, 'P2', 'right');
+    // Upcoming 2-block vertical piece strips above the middle HUD frame (1UP flush with playfield top border at y=8)
+    this._drawUpcomingStrip(boards[0], hudX, 8, hudW, '1UP', 'left');
+    this._drawUpcomingStrip(boards[1], hudX, 41, hudW, '2UP', 'right');
 
-    // Center HUD starts below the two 30px upcoming strips (y=76..230, h=154)
-    this._drawPanel(hudX, 76, hudW, 154);
+    // Center HUD starts below the two 30px upcoming strips (y=75..232, flush with playfield bottom border)
+    this._drawPanel(hudX, 75, hudW, 157);
     drawText(ctx, 'TEXTRIX', hudX + 6, 82, '#5ce1f6', 'left', '#000000');
     drawText(ctx, LANGUAGES[meta.lang].name, hudX + hudW - 6, 82, '#ffe066', 'right', '#000000');
 
     // Wins tally
     this._drawPanel(hudX + 12, 93, hudW - 24, 16, '#2d3d68', '#0e1528');
-    drawText(ctx, `P1 ${versus.wins[0]} - ${versus.wins[1]} P2`, hudCX, 97, '#ffffff', 'center', '#000000');
+    drawText(ctx, `1UP ${versus.wins[0]} - ${versus.wins[1]} 2UP`, hudCX, 97, '#ffffff', 'center', '#000000');
 
-    // P1 vs P2 Levels, Scores & Words count
+    // 1UP vs 2UP Levels, Scores & Words count
     const p1WordsLabel = `${boards[0].wordsCount} ${boards[0].wordsCount === 1 ? 'WORD' : 'WORDS'}`;
     const p2WordsLabel = `${boards[1].wordsCount} ${boards[1].wordsCount === 1 ? 'WORD' : 'WORDS'}`;
 
-    drawText(ctx, 'P1', hudX + 6, 114, '#5ce1f6');
-    drawText(ctx, `LV ${boards[0].level}`, hudX + 30, 114, '#ffe066', 'left', '#000000');
+    drawText(ctx, '1UP', hudX + 6, 114, '#5ce1f6');
+    drawText(ctx, `LV ${boards[0].level}`, hudX + 38, 114, '#ffe066', 'left', '#000000');
     drawText(ctx, String(boards[0].score), hudX + 6, 124, '#ffffff', 'left', '#000000');
     drawText(ctx, p1WordsLabel, hudX + 6, 134, '#96a8cf');
 
-    drawText(ctx, 'P2', hudX + hudW - 6, 114, '#a8ff78', 'right');
-    drawText(ctx, `LV ${boards[1].level}`, hudX + hudW - 30, 114, '#ffe066', 'right', '#000000');
+    drawText(ctx, '2UP', hudX + hudW - 6, 114, '#a8ff78', 'right');
+    drawText(ctx, `LV ${boards[1].level}`, hudX + hudW - 38, 114, '#ffe066', 'right', '#000000');
     drawText(ctx, String(boards[1].score), hudX + hudW - 6, 124, '#ffffff', 'right', '#000000');
     drawText(ctx, p2WordsLabel, hudX + hudW - 6, 134, '#96a8cf', 'right');
 
@@ -3616,8 +4182,8 @@ class Renderer {
     ctx.fillRect(hudX + 5, 145, hudW - 10, 1);
 
     // Recent words side-by-side
-    drawText(ctx, 'P1 WORDS', hudX + 6, 149, '#5ce1f6');
-    drawText(ctx, 'P2 WORDS', hudX + hudW - 6, 149, '#a8ff78', 'right');
+    drawText(ctx, '1UP WORDS', hudX + 6, 149, '#5ce1f6');
+    drawText(ctx, '2UP WORDS', hudX + hudW - 6, 149, '#a8ff78', 'right');
     for (let i = 0; i < 3; i++) {
       const y = 160 + i * 10;
       if (boards[0].recentWords[i]) {
@@ -3635,8 +4201,8 @@ class Renderer {
       drawText(ctx, 'ENTER: REMATCH', hudCX, 200, '#a8ff78', 'center');
       drawText(ctx, 'ESC: MAIN MENU', hudCX, 214, '#5ce1f6', 'center');
     } else {
-      drawText(ctx, 'P1: WASD', hudX + 6, 200, '#5ce1f6', 'left');
-      drawText(ctx, 'P2: ←↑↓→', hudX + hudW - 6, 200, '#a8ff78', 'right');
+      drawText(ctx, '1UP: WASD', hudX + 6, 200, '#5ce1f6', 'left');
+      drawText(ctx, '2UP: ←↑↓→', hudX + hudW - 6, 200, '#a8ff78', 'right');
       drawText(ctx, 'P:PAUSE  M:MUSIC', hudCX, 214, '#6f87c7', 'center');
     }
 
@@ -3670,6 +4236,162 @@ class Renderer {
     if (line2) {
       drawText(ctx, line2, w / 2, by + 46, '#a8ff78', 'center', '#000000');
     }
+  }
+
+  /**
+   * Renders the 11-step spotlight tutorial: live staged 1P screen, dimmed backdrop
+   * with bright spotlight cutouts, and a retro comic speech balloon with directional pointer.
+   */
+  renderTutorial(dt, tutorial, meta) {
+    this.render1P(dt, tutorial.board, meta);
+    const ctx = this.ctx;
+    const step = tutorial.currentStep;
+
+    // 1. Dim everything outside the spotlight rect(s) using even-odd fill
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, CANVAS_1P_W, CANVAS_1P_H);
+    for (const sp of step.spotlights) {
+      ctx.rect(sp.x, sp.y, sp.w, sp.h);
+    }
+    ctx.fillStyle = 'rgba(4, 7, 15, 0.78)';
+    ctx.fill('evenodd');
+    ctx.restore();
+
+    // 2. Crisp pulsing arcade highlight border around each spotlight area
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 5.2);
+    const rimColor = pulse > 0.5 ? '#ffe066' : '#5ce1f6';
+    for (const sp of step.spotlights) {
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(sp.x - 1.5, sp.y - 1.5, sp.w + 3, sp.h + 3);
+      ctx.strokeStyle = rimColor;
+      ctx.strokeRect(sp.x - 0.5, sp.y - 0.5, sp.w + 1, sp.h + 1);
+    }
+
+    // 3. Comic speech balloon with directional pointer tail
+    this._drawComicBalloon(step, tutorial.stepIndex, tutorial.totalSteps);
+  }
+
+  _drawComicBalloon(step, stepIndex, totalSteps) {
+    const ctx = this.ctx;
+    const b = step.balloon;
+    const bx = b.x;
+    const by = b.y;
+    const bw = b.w;
+    const bodyH = step.lines.length * 10;
+    const bh = 7 + 10 + 6 + bodyH + 10 + 8 + 6; // header + divider + body + divider + footer
+
+    // Compute comic pointer triangle vertices anchored cleanly to the balloon edge
+    const tailHalf = 6;
+    let p1x;
+    let p1y;
+    let p2x;
+    let p2y;
+    let tipX = b.tx;
+    let tipY = b.ty;
+
+    if (b.dir === 'up') {
+      const baseCx = Math.max(bx + 14, Math.min(bx + bw - 14, tipX));
+      p1x = baseCx - tailHalf;
+      p1y = by + 1;
+      p2x = baseCx + tailHalf;
+      p2y = by + 1;
+      tipY = Math.min(by - 8, tipY + 2);
+    } else if (b.dir === 'down') {
+      const baseCx = Math.max(bx + 14, Math.min(bx + bw - 14, tipX));
+      p1x = baseCx - tailHalf;
+      p1y = by + bh - 1;
+      p2x = baseCx + tailHalf;
+      p2y = by + bh - 1;
+      tipY = Math.max(by + bh + 8, tipY - 2);
+    } else if (b.dir === 'right') {
+      const baseCy = Math.max(by + 14, Math.min(by + bh - 14, tipY));
+      p1x = bx + bw - 1;
+      p1y = baseCy - tailHalf;
+      p2x = bx + bw - 1;
+      p2y = baseCy + tailHalf;
+      tipX = Math.max(bx + bw + 8, tipX - 2);
+    } else {
+      const baseCy = Math.max(by + 14, Math.min(by + bh - 14, tipY));
+      p1x = bx + 1;
+      p1y = baseCy - tailHalf;
+      p2x = bx + 1;
+      p2y = baseCy + tailHalf;
+      tipX = Math.min(bx - 8, tipX + 2);
+    }
+
+    // Soft pixel drop shadow behind balloon & tail
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+    ctx.fillRect(bx + 3, by + 5, bw, bh - 4);
+    ctx.fillRect(bx + 5, by + 3, bw - 4, bh);
+    ctx.beginPath();
+    ctx.moveTo(p1x + 3, p1y + 3);
+    ctx.lineTo(tipX + 3, tipY + 3);
+    ctx.lineTo(p2x + 3, p2y + 3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Outer 2px comic ink silhouette (stepped pixel-rounded corners)
+    ctx.fillStyle = '#0b1020';
+    ctx.fillRect(bx + 2, by, bw - 4, bh);
+    ctx.fillRect(bx, by + 2, bw, bh - 4);
+    ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
+
+    // Tail outer ink outline
+    ctx.beginPath();
+    ctx.moveTo(p1x, p1y);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(p2x, p2y);
+    ctx.closePath();
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'miter';
+    ctx.strokeStyle = '#0b1020';
+    ctx.stroke();
+
+    // Inner bright comic fill (#f6f8ff) with subtle blue-grey bottom shade
+    ctx.fillStyle = '#f6f8ff';
+    ctx.fillRect(bx + 3, by + 2, bw - 6, bh - 4);
+    ctx.fillRect(bx + 2, by + 3, bw - 4, bh - 6);
+    ctx.fillStyle = '#dce4f5';
+    ctx.fillRect(bx + 3, by + bh - 4, bw - 6, 2);
+
+    // Fill tail seamlessly into the balloon interior (no seam line across base!)
+    ctx.fillStyle = '#f6f8ff';
+    ctx.beginPath();
+    ctx.moveTo(p1x, p1y);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(p2x, p2y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Header: step title (left) + step counter (right)
+    const counter = `${stepIndex + 1}/${totalSteps}`;
+    drawText(ctx, step.title, bx + 8, by + 7, '#1a3c9e', 'left');
+    drawText(ctx, counter, bx + bw - 8, by + 7, '#c82848', 'right');
+
+    // Top divider
+    ctx.fillStyle = '#bcc8e4';
+    ctx.fillRect(bx + 7, by + 18, bw - 14, 1);
+
+    // Body lines in crisp dark comic ink
+    for (let i = 0; i < step.lines.length; i++) {
+      drawText(ctx, step.lines[i], bx + 8, by + 23 + i * 10, '#10182b', 'left');
+    }
+
+    // Bottom divider & navigation controls footer
+    const footDivY = by + 23 + bodyH + 4;
+    ctx.fillStyle = '#bcc8e4';
+    ctx.fillRect(bx + 7, footDivY, bw - 14, 1);
+
+    const isFirst = stepIndex === 0;
+    const isLast = stepIndex === totalSteps - 1;
+    const navText = isFirst
+      ? '→:NEXT      ESC:MENU'
+      : isLast
+        ? '←:PREV  →:DONE  ESC'
+        : '←:PREV  →:NEXT  ESC';
+    drawText(ctx, navText, bx + Math.floor(bw / 2), footDivY + 5, '#42527a', 'center');
   }
 }
 
@@ -4494,6 +5216,7 @@ const { LANGUAGES, LANGUAGE_ORDER } = __req("data/languages.js");
 const { loadDictionary } = __req("engine/dictionary.js");
 const { Board } = __req("engine/board.js");
 const { VersusManager } = __req("engine/versus.js");
+const { TutorialController } = __req("engine/tutorial.js");
 const { Renderer } = __req("render/renderer.js");
 const { RetroAudio } = __req("audio/synth.js");
 function loadHighScore(lang) {
@@ -4590,14 +5313,15 @@ class TextrixApp {
     this.audio = new RetroAudio();
     this.versus = new VersusManager();
 
-    this.screen = 'menu'; // 'menu' | 'playing'
+    this.screen = 'menu'; // 'menu' | 'playing' | 'tutorial'
     this.paused = false;
     this.autoPaused = false;
     this.confirmQuit = false;
     this.renderSkipped = false;
+    this.tutorial = null;
 
     this.menuState = {
-      cursor: 0, // 0=mode, 1=lang, 2=music, 3=start
+      cursor: 0, // 0=mode, 1=lang, 2=music, 3=tutorial
       mode: 1,   // 1 or 2
       lang: 'en',
       music: true,
@@ -4719,6 +5443,7 @@ class TextrixApp {
 
   _returnToMenu() {
     this.screen = 'menu';
+    this.tutorial = null;
     this.paused = false;
     this.autoPaused = false;
     this.confirmQuit = false;
@@ -4732,6 +5457,23 @@ class TextrixApp {
     this.menuState.highScore = loadHighScore(this.menuState.lang);
     this._resizeCanvas();
     this._announce('Returned to main menu.');
+  }
+
+  async _startTutorial() {
+    this.audio.unlock();
+    const langCode = this.menuState.lang;
+    const dictEntry = await loadDictionary(langCode).catch(() => ({ words: new Set() }));
+    const langPack = LANGUAGES[langCode];
+    this.tutorial = new TutorialController(langPack, dictEntry.words);
+    this.screen = 'tutorial';
+    this.paused = false;
+    this.autoPaused = false;
+    this.confirmQuit = false;
+    if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
+      this.audio.playMenuMusic();
+    }
+    this._resizeCanvas();
+    this._announce(`Tutorial step 1 of ${this.tutorial.totalSteps}: ${this.tutorial.currentStep.title}`);
   }
 
   _togglePause() {
@@ -4757,7 +5499,7 @@ class TextrixApp {
 
   _setAutoPaused(shouldPause) {
     if (shouldPause) {
-      if (this.screen === 'menu') {
+      if (this.screen === 'menu' || this.screen === 'tutorial') {
         this.audio.stopMusic();
         return;
       }
@@ -4768,7 +5510,7 @@ class TextrixApp {
       this.inputs[1].reset();
       this._render(0);
     } else {
-      if (this.screen === 'menu') {
+      if (this.screen === 'menu' || this.screen === 'tutorial') {
         if (this.menuState.music && this.audio.musicEnabled) {
           this.audio.playMenuMusic();
         }
@@ -4791,7 +5533,7 @@ class TextrixApp {
     this.audio.setMusicEnabled(next);
     this.menuState.music = next;
     if (next) {
-      if (this.screen === 'menu') {
+      if (this.screen === 'menu' || this.screen === 'tutorial') {
         this.audio.playMenuMusic();
       } else if (this.screen === 'playing' && !this.paused && !this.autoPaused && !this._isRoundEnded()) {
         this.audio.startMusic();
@@ -4880,23 +5622,48 @@ class TextrixApp {
       return;
     }
 
+    if (this.screen === 'tutorial' && this.tutorial) {
+      if (code === 'ArrowLeft') {
+        if (this.tutorial.prev()) {
+          this.audio.playSfx('menuMove');
+          this._announce(`Tutorial step ${this.tutorial.stepIndex + 1} of ${this.tutorial.totalSteps}: ${this.tutorial.currentStep.title}`);
+        }
+      } else if (code === 'ArrowRight') {
+        if (this.tutorial.next()) {
+          this.audio.playSfx('menuMove');
+          this._announce(`Tutorial step ${this.tutorial.stepIndex + 1} of ${this.tutorial.totalSteps}: ${this.tutorial.currentStep.title}`);
+        } else {
+          this.audio.playSfx('menuSelect');
+          this._returnToMenu();
+        }
+      } else if (code === 'Escape') {
+        this.audio.playSfx('menuMove');
+        this._returnToMenu();
+      }
+      return;
+    }
+
     if (this.screen === 'menu') {
       if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
         this.audio.playMenuMusic();
       }
       if (code === 'ArrowUp') {
-        this.menuState.cursor = (this.menuState.cursor + 2) % 3;
+        this.menuState.cursor = (this.menuState.cursor + 3) % 4;
         this.audio.playSfx('menuMove');
       } else if (code === 'ArrowDown') {
-        this.menuState.cursor = (this.menuState.cursor + 1) % 3;
+        this.menuState.cursor = (this.menuState.cursor + 1) % 4;
         this.audio.playSfx('menuMove');
       } else if (code === 'ArrowLeft') {
-        this._adjustMenuOption(this.menuState.cursor, -1, false);
+        if (this.menuState.cursor < 3) this._adjustMenuOption(this.menuState.cursor, -1, false);
       } else if (code === 'ArrowRight') {
-        this._adjustMenuOption(this.menuState.cursor, 1, false);
+        if (this.menuState.cursor < 3) this._adjustMenuOption(this.menuState.cursor, 1, false);
       } else if (code === 'Enter' || code === 'Space') {
         this.audio.playSfx('menuSelect');
-        this._startGame(true);
+        if (this.menuState.cursor === 3) {
+          this._startTutorial();
+        } else {
+          this._startGame(true);
+        }
       }
       return;
     }
@@ -5020,6 +5787,10 @@ class TextrixApp {
         if (hb.id === 'start') {
           this.audio.playSfx('menuSelect');
           this._startGame(true);
+        } else if (hb.id === 'tutorial') {
+          this.menuState.cursor = 3;
+          this.audio.playSfx('menuSelect');
+          this._startTutorial();
         } else {
           this.menuState.cursor = hb.index;
           this._selectMenuValue(hb.index, hb.value);
@@ -5110,6 +5881,10 @@ class TextrixApp {
   }
 
   _update(dt) {
+    if (this.screen === 'tutorial' && this.tutorial) {
+      this.tutorial.update(dt);
+      return;
+    }
     if (this.screen !== 'playing' || this.paused || this.autoPaused) return;
     this._pollGamepads();
 
@@ -5151,6 +5926,8 @@ class TextrixApp {
 
     if (this.screen === 'menu') {
       this.renderer.renderMenu(dt, this.menuState);
+    } else if (this.screen === 'tutorial' && this.tutorial) {
+      this.renderer.renderTutorial(dt, this.tutorial, meta);
     } else if (this.menuState.mode === 1) {
       this.renderer.render1P(dt, this.boards[0], meta);
     } else {

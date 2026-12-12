@@ -9,12 +9,15 @@ import {
   DANGER_MAX_ROW,
   DANGER_DROP_EVERY_LETTERS,
   DANGER_ALERT_ROWS,
+  MULT_COLOR_MATCH,
+  SOFT_DROP_MAX_SPEED,
 } from '../src/config.js';
 import { LANGUAGES } from '../src/data/languages.js';
 import { loadDictionary } from '../src/engine/dictionary.js';
 import { evaluateBoard } from '../src/engine/wordMatcher.js';
 import { Board } from '../src/engine/board.js';
 import { VersusManager } from '../src/engine/versus.js';
+import { TutorialController } from '../src/engine/tutorial.js';
 
 function emptyGrid() {
   return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
@@ -477,12 +480,16 @@ async function run() {
       `Soft-drop velocity grows quadratically (Δ2=${(dy3 - dy2).toFixed(3)} > Δ1=${(dy2 - dy1).toFixed(3)})`
     );
 
-    // Verify capped terminal velocity (900 px/s) without snapping
+    // Verify capped terminal velocity (SOFT_DROP_MAX_SPEED) without snapping
     board.activePiece.y = 0;
     board.activePiece.softDropHoldTime = 1.0;
     board.update(0.05);
     assert.equal(board.grid[18][3], null, 'Does NOT snap-teleport while still in mid-air');
-    assert.ok(Math.abs(board.activePiece.y - 900 * 0.05) < 0.02, `Cruises steadily at capped terminal velocity (${board.activePiece.y.toFixed(2)} ≈ 45.00)`);
+    const expectedStep = SOFT_DROP_MAX_SPEED * 0.05;
+    assert.ok(
+      Math.abs(board.activePiece.y - expectedStep) < 0.02,
+      `Cruises steadily at capped terminal velocity (${board.activePiece.y.toFixed(2)} ≈ ${expectedStep.toFixed(2)})`
+    );
 
     // Keep holding Down until it naturally lands and locks on row 18
     for (let i = 0; i < 40 && board.grid[18][3] === null; i++) {
@@ -693,6 +700,70 @@ async function run() {
     assert.ok(wildSpawns >= 2 && wildSpawns <= 35, `Expected rare surprise wildcards (got ${wildSpawns}/400 spawns)`);
   }
   console.log('PASS: Rare surprise wildcard (*) hidden from queue & morphs on spawn');
+
+  // 17. 11-step spotlight tutorial controller: bounds, navigation & live showcase updates
+  {
+    const tut = new TutorialController(LANGUAGES.en, en.words);
+    assert.equal(tut.totalSteps, 11, 'Tutorial has all 11 steps');
+    assert.equal(tut.prev(), false, 'Cannot go before step 1');
+
+    for (let i = 0; i < tut.totalSteps; i++) {
+      const step = tut.currentStep;
+      const b = step.balloon;
+      const bh = 7 + 10 + 6 + step.lines.length * 10 + 10 + 8 + 6;
+      assert.ok(b.x >= 0 && b.x + b.w <= 320, `Step ${i + 1} balloon fits horizontally within 320px`);
+      assert.ok(b.y >= 0 && b.y + bh <= 240, `Step ${i + 1} balloon fits vertically within 240px`);
+      for (const line of step.lines) {
+        const textW = line.length * 8 - 1;
+        assert.ok(textW <= b.w - 16, `Step ${i + 1} line "${line}" fits inside balloon width ${b.w}`);
+      }
+      for (let t = 0; t < 35; t++) tut.update(0.05);
+      if (i < tut.totalSteps - 1) {
+        assert.equal(tut.next(), true, `Advance from step ${i + 1} to ${i + 2}`);
+      } else {
+        assert.equal(tut.next(), false, 'Advancing past final step signals completion');
+      }
+    }
+    assert.equal(tut.prev(), true, 'Can step backward from final step');
+    assert.equal(tut.stepIndex, 9);
+  }
+  console.log('PASS: 11-step spotlight tutorial bounds, navigation & live animations');
+
+  // 18. 3-same-letter match (triples): awards points, x3 bonus on same color, works with wildcards
+  {
+    const gMixed = emptyGrid();
+    gMixed[19][0] = makeCell('B', 'I');
+    gMixed[19][1] = makeCell('B', 'O');
+    gMixed[19][2] = makeCell('B', 'Z');
+    const resMixed = evaluateBoard(gMixed, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(resMixed.matchedWords.length, 1, '3 identical letters in line match');
+    assert.equal(resMixed.matchedWords[0].word, 'BBB');
+    assert.equal(resMixed.matchedWords[0].isTriple, true);
+    assert.equal(resMixed.matchedWords[0].colorMatch, false);
+    assert.ok(resMixed.totalWordScore > 0, 'Mixed-color triple awards points');
+
+    const gSame = emptyGrid();
+    gSame[19][0] = makeCell('B', 'I');
+    gSame[19][1] = makeCell('B', 'I');
+    gSame[19][2] = makeCell('B', 'I');
+    const resSame = evaluateBoard(gSame, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(resSame.matchedWords.length, 1);
+    assert.equal(resSame.matchedWords[0].colorMatch, true);
+    assert.equal(
+      resSame.totalWordScore,
+      resMixed.totalWordScore * MULT_COLOR_MATCH,
+      'Same-color triple awards x3 more points than mixed-color triple'
+    );
+
+    // Wildcard '*' does NOT count toward a 3-same-letter combo
+    const gWild = emptyGrid();
+    gWild[19][0] = makeCell('Q', 'T');
+    gWild[19][1] = makeCell('*', 'T', 'wildcard');
+    gWild[19][2] = makeCell('Q', 'T');
+    const resWild = evaluateBoard(gWild, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(resWild.matchedWords.length, 0, 'Wildcard * must not form a 3-same-letter triple');
+  }
+  console.log('PASS: 3-same-letter matches (mixed & x3 same-color bonus; wildcards excluded)');
 
   console.log('\nALL ENGINE TESTS PASSED!');
 }
