@@ -21,6 +21,7 @@ export class RetroAudio {
     this.hasSelectedSong = false;
     this.songIndex = 0;
     this.songLoops = 0;
+    this.pendingEndingSong = null;
     this.lockCurrentSong = false;
     this.stepIndex = 0;
     this.stepTimer = null;
@@ -334,10 +335,12 @@ export class RetroAudio {
         this.songIndex = idx;
         this.songLoops = 0;
         this.stepIndex = 0;
+        this.pendingEndingSong = null;
       }
     } else if (restart) {
       this.songLoops = 0;
       this.stepIndex = 0;
+      this.pendingEndingSong = null;
     }
     if (this.musicPlaying) return;
     this.hasSelectedSong = true;
@@ -375,6 +378,7 @@ export class RetroAudio {
   nextSong() {
     if (SONGS.length <= 1) return;
     this.hasSelectedSong = true;
+    this.pendingEndingSong = null;
     this.songIndex = (this.songIndex + 1) % SONGS.length;
     this.songLoops = 0;
     this.stepIndex = 0;
@@ -393,8 +397,85 @@ export class RetroAudio {
     }
   }
 
+  _playEndingCadence(song) {
+    if (!song || !song.ending || !this.ctx || this.ctx.state !== 'running' || !this.musicEnabled) return;
+    const end = song.ending;
+
+    // 1. Sustained resolving lead note with delayed Rob Hubbard vibrato & glowing echo tail
+    if (end.note && NOTE_FREQ[end.note]) {
+      this._sidPwmVoice(NOTE_FREQ[end.note], 1.05, 0.165, {
+        dutyStart: 0.18,
+        dutyEnd: 0.52,
+        attack: 0.012,
+        sustainRatio: 0.80,
+        release: 0.45,
+        vibrato: true,
+        sawBlend: 0.24,
+        cutoffStart: 3200,
+        cutoffEnd: 1400,
+        q: 1.8,
+        flanger: 0.72,
+        delay: 0.62,
+      });
+    }
+
+    // 2. Expressive strummed tonic 6581 chord ringing out cleanly
+    if (end.chord) {
+      for (let i = 0; i < end.chord.length; i++) {
+        const freq = NOTE_FREQ[end.chord[i]];
+        if (freq) {
+          this._sidPwmVoice(freq, 0.95, 0.058, {
+            dutyStart: 0.24,
+            dutyEnd: 0.46,
+            attack: 0.01,
+            sustainRatio: 0.68,
+            release: 0.42,
+            sawBlend: 0.42,
+            cutoffStart: 2500,
+            cutoffEnd: 720,
+            q: 2.3,
+            flanger: 0.78,
+            delay: 0.28,
+            startOffset: i * 0.018,
+          });
+        }
+      }
+    }
+
+    // 3. Deep resolving tonic bass root (PWM + warm sub-triangle)
+    if (end.bass && NOTE_FREQ[end.bass]) {
+      this._sidPwmVoice(NOTE_FREQ[end.bass], 1.0, 0.175, {
+        dutyStart: 0.14,
+        dutyEnd: 0.44,
+        attack: 0.005,
+        sustainRatio: 0.76,
+        release: 0.35,
+        cutoffStart: 1300,
+        cutoffEnd: 420,
+        q: 2.0,
+        flanger: 0,
+        delay: 0,
+      });
+      this._tone(NOTE_FREQ[end.bass], 'triangle', 1.15, 0.16, 0, null, true, this.sidDryGain);
+    }
+
+    // 4. Final kick + shimmering C64 LFSR crash cymbal
+    this._sidPerc('b');
+    this._sidNoiseHit(0.55, 0.075, 'highpass', 3600, 0.7, true);
+  }
+
   _scheduleStep() {
     if (!this.musicPlaying || !this.musicEnabled || !this.ctx) return;
+
+    // Play the finalizing resolving tonic cadence on the downbeat, then leave 2s of silence
+    if (this.pendingEndingSong) {
+      const endingSong = this.pendingEndingSong;
+      this.pendingEndingSong = null;
+      this._playEndingCadence(endingSong);
+      this.stepTimer = setTimeout(() => this._scheduleStep(), 1200 + 2000);
+      return;
+    }
+
     const song = this.getCurrentSong();
     const effectiveBpm = song.baseBpm * this.speedScale;
     const stepSec = 60 / effectiveBpm / (song.stepsPerBeat || 2);
@@ -488,7 +569,11 @@ export class RetroAudio {
       if (!this.lockCurrentSong && SONGS.length > 1 && this.songLoops >= (song.loopsBeforeRotate || 2)) {
         this.songIndex = (this.songIndex + 1) % SONGS.length;
         this.songLoops = 0;
-        nextDelayMs = stepMs + 2000; // 2 seconds of silence between songs
+        if (song.ending) {
+          this.pendingEndingSong = song;
+        } else {
+          nextDelayMs = stepMs + 2000; // 2 seconds of silence between songs
+        }
       }
     }
 
@@ -763,6 +848,18 @@ export class RetroAudio {
       }
       case 'levelup':
         [523, 659, 784, 1046].forEach((f, i) => this._tone(f, 'triangle', 0.12, 0.26, i * 0.07));
+        break;
+      case 'questStart':
+        // Crisp 2-note arcade alert chime when a new 5-piece quest arrives
+        this._tone(659, 'triangle', 0.07, 0.16, 0, null, true);
+        this._tone(988, 'triangle', 0.10, 0.18, 0.065, null, true);
+        break;
+      case 'quest':
+        // Bright triumphant major-9th arcade fanfare on quest completion
+        [523, 659, 784, 988, 1175].forEach((f, i) => {
+          this._tone(f, 'square', i === 4 ? 0.22 : 0.09, 0.17, i * 0.055, null, true);
+          this._tone(f * 0.5, 'triangle', i === 4 ? 0.24 : 0.09, 0.16, i * 0.055, null, true);
+        });
         break;
       case 'gameover':
         [392, 349, 311, 261, 196].forEach((f, i) => {

@@ -193,7 +193,16 @@ class TextrixApp {
       const count = this.menuState.mode;
       this.boards = [];
       for (let i = 0; i < count; i++) {
+        const is2P = count === 2;
         const board = new Board(i, langPack, dictEntry.words, {
+          externalQuest: is2P,
+          getSharedQuest: is2P ? () => this.versus.sharedQuest : null,
+          onTurnEnd: is2P
+            ? () => this.versus.handleTurnEnd(this.boards, langPack, dictEntry.words, (n) => this.audio.playSfx(n))
+            : null,
+          onQuestComplete: is2P
+            ? (winnerIdx) => this.versus.handleQuestComplete(winnerIdx, this.boards)
+            : null,
           onSfx: (name, extra) => this.audio.playSfx(name, extra),
           onMatch: (idx, summary) => {
             if (summary.words.length > 0) {
@@ -704,7 +713,7 @@ class TextrixApp {
     if (this.screen !== 'playing' || this.paused || this.autoPaused) return;
     if (this._isRoundEnded()) {
       this.gameOverTimer += dt;
-      if (this.gameOverTimer >= 15) {
+      if (this.gameOverTimer >= 20) {
         this._returnToMenu();
         return;
       }

@@ -1,8 +1,16 @@
+import {
+  QUEST_DURATION_PIECES,
+  QUEST_FIRST_AFTER_PIECES,
+  QUEST_COOLDOWN_PIECES,
+} from '../config.js';
+import { createRandomQuest } from './quests.js';
+
 /**
  * Coordinates 2-Player Simultaneous Versus attacks driven by word achievements:
  * - 4-letter words send Rare-Letter Curses (spawning X/Q/W/Z/J/K into opponent tiles)
  * - 5+ letter words and cascade chains send BOTH rising cursed-letter rows and rare-letter curses
  * - Incoming attack rows can be countered/cancelled by matching words first!
+ * - Shared 5-piece race quests: first player to match wins the x3/x4 bonus + sends a curse row!
  */
 export class VersusManager {
   constructor() {
@@ -10,12 +18,20 @@ export class VersusManager {
     this.winner = null; // null | 0 | 1
     this.lastAttackBanner = '';
     this.bannerTimer = 0;
+    this.sharedQuest = null;
+    this.questTurnsLeft = 0;
+    this.questCooldown = QUEST_FIRST_AFTER_PIECES * 2;
+    this.lastQuestId = null;
   }
 
   resetMatch() {
     this.winner = null;
     this.lastAttackBanner = '';
     this.bannerTimer = 0;
+    this.sharedQuest = null;
+    this.questTurnsLeft = 0;
+    this.questCooldown = QUEST_FIRST_AFTER_PIECES * 2;
+    this.lastQuestId = null;
   }
 
   resetSeries() {
@@ -28,6 +44,46 @@ export class VersusManager {
       this.bannerTimer = Math.max(0, this.bannerTimer - dt);
       if (this.bannerTimer === 0) this.lastAttackBanner = '';
     }
+    if (this.sharedQuest) {
+      this.sharedQuest.age += dt;
+    }
+  }
+
+  handleTurnEnd(boards, langPack, dictSet, onSfx = null) {
+    if (this.winner !== null) return;
+    if (this.sharedQuest) {
+      this.questTurnsLeft--;
+      this.sharedQuest.piecesLeft = Math.max(0, Math.ceil(this.questTurnsLeft / 2));
+      if (this.questTurnsLeft <= 0) {
+        this.sharedQuest = null;
+        this.questCooldown = QUEST_COOLDOWN_PIECES * 2;
+      }
+    } else {
+      this.questCooldown--;
+      if (this.questCooldown <= 0) {
+        const refGrid = boards[0] ? boards[0].grid : null;
+        this.sharedQuest = createRandomQuest(langPack, dictSet, refGrid, this.lastQuestId);
+        this.lastQuestId = this.sharedQuest.id;
+        this.questTurnsLeft = QUEST_DURATION_PIECES * 2; // ~5 pieces per player
+        this.sharedQuest.piecesLeft = QUEST_DURATION_PIECES;
+        if (onSfx) onSfx('questStart');
+      }
+    }
+  }
+
+  handleQuestComplete(winnerIndex, boards) {
+    if (!this.sharedQuest || boards.length < 2) return;
+    const defenderIndex = winnerIndex === 0 ? 1 : 0;
+    const defender = boards[defenderIndex];
+    if (defender && defender.state !== 'gameover') {
+      defender.receiveGarbage(1);
+    }
+    const pTag = winnerIndex === 0 ? '1UP' : '2UP';
+    this.lastAttackBanner = `${pTag} QUEST!`;
+    this.bannerTimer = 2.2;
+    this.sharedQuest = null;
+    this.questTurnsLeft = 0;
+    this.questCooldown = QUEST_COOLDOWN_PIECES * 2;
   }
 
   handleMatch(attackerIndex, boards, summary) {

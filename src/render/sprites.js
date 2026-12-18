@@ -8,6 +8,7 @@ import {
 } from '../data/font8x8.js';
 import { PIECE_PALETTES } from '../data/tetrominos.js';
 import { SPRITE_MASKS } from '../data/generated-sprites.js';
+import { TITLE_TILE_SIZE, TITLE_TILE_COUNT, TITLE_STRIP_PNG_B64 } from '../data/generated-title.js';
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -275,6 +276,14 @@ export class SpriteBank {
     this.stoneVariants = [];
     this.letterBlocks = new Map();
     this.tintedSprites = new Map();
+    this.titleTileSize = TITLE_TILE_SIZE;
+    this.titleTileCount = TITLE_TILE_COUNT;
+    this.titleStrip = null;
+    if (typeof Image !== 'undefined' && TITLE_STRIP_PNG_B64) {
+      const img = new Image();
+      img.src = `data:image/png;base64,${TITLE_STRIP_PNG_B64}`;
+      this.titleStrip = img;
+    }
     this.bgPatternTile = this._bakeBgTile();
     this._bakeAllBases();
   }

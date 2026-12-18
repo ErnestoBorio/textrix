@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildFont } from './build-font.mjs';
 import { buildSprites } from './build-sprites.mjs';
+import { buildTitle } from './build-title.mjs';
 import { buildSongs } from './build-songs.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -181,6 +182,7 @@ function buildBundleJs(entryAbs) {
 function main() {
   buildFont();
   buildSprites();
+  buildTitle();
   buildSongs();
   const entryAbs = path.join(SRC_DIR, 'main.js');
   const htmlTemplate = preprocess(fs.readFileSync(path.join(SRC_DIR, 'index.html'), 'utf8'), 'html', 'index.html');

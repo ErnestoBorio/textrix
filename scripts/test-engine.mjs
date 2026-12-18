@@ -794,11 +794,29 @@ async function run() {
     const resDiff = evaluateBoard(gDiff, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
     assert.equal(resDiff.matchedWords[0].colorMatch, false, 'Different-color * does NOT trigger COLOR x3');
 
-    // 5-letter word earns a wildcard (*)
+    // 4-letter and 5-letter direct matches earn a wildcard (*)
+    const g4 = emptyGrid();
+    'STAR'.split('').forEach((ch, idx) => { g4[19][idx] = makeCell(ch, 'I'); });
+    const res4 = evaluateBoard(g4, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(res4.earnedWildcard, true, '4-letter direct match earns a wildcard (*)');
+
     const g5 = emptyGrid();
     'WATER'.split('').forEach((ch, idx) => { g5[19][idx] = makeCell(ch, 'I'); });
     const res5 = evaluateBoard(g5, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(res5.earnedWildcard, true, '5-letter match earns a wildcard (*)');
+    assert.equal(res5.earnedWildcard, true, '5-letter direct match earns a wildcard (*)');
+
+    // Matches using a '*' wildcard do NOT earn another '*'
+    const gWild5 = emptyGrid();
+    ['W', 'A', '*', 'E', 'R'].forEach((ch, idx) => {
+      gWild5[19][idx] = makeCell(ch, 'I', ch === '*' ? 'wildcard' : 'normal');
+    });
+    const resWild5 = evaluateBoard(gWild5, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(resWild5.matchedWords[0].usedWildcard, true, 'Flags match that used a * wildcard');
+    assert.equal(resWild5.earnedWildcard, false, 'Word matched using * does NOT award another *');
+
+    // Cascading matches (cascadeChain > 1) do NOT earn a '*'
+    const resCascade5 = evaluateBoard(g5, new Set(['19,2']), en.words, LANGUAGES.en, 1, 2);
+    assert.equal(resCascade5.earnedWildcard, false, 'Cascading match does NOT award a *');
 
     // Over many spawns, rare prize wildcards appear occasionally without ever leaking into nextQueue
     let wildSpawns = 0;
@@ -869,15 +887,160 @@ async function run() {
       'Same-color triple awards x3 more points than mixed-color triple'
     );
 
-    // Wildcard '*' does NOT count toward a 3-same-letter combo
+    // Wildcard '*' does NOT count toward a same-letter run
     const gWild = emptyGrid();
     gWild[19][0] = makeCell('Q', 'T');
     gWild[19][1] = makeCell('*', 'T', 'wildcard');
     gWild[19][2] = makeCell('Q', 'T');
     const resWild = evaluateBoard(gWild, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(resWild.matchedWords.length, 0, 'Wildcard * must not form a 3-same-letter triple');
+    assert.equal(resWild.matchedWords.length, 0, 'Wildcard * must not form a same-letter run');
+
+    // Longer runs of identical letters (4 and 5 in a row) match maximally & earn blast + wildcard
+    const gQuad = emptyGrid();
+    for (let c = 0; c < 4; c++) gQuad[19][c] = makeCell('K', 'I');
+    const resQuad = evaluateBoard(gQuad, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(resQuad.matchedWords.length, 1);
+    assert.equal(resQuad.matchedWords[0].word, 'KKKK', '4 identical letters match as maximal 4-letter run');
+    assert.equal(resQuad.matchedWords[0].isTriple, true);
+    assert.equal(resQuad.earnedWildcard, true, '4-letter same-letter run awards wildcard (*)');
+
+    const gFive = emptyGrid();
+    for (let c = 0; c < 5; c++) gFive[19][c] = makeCell('V', 'O');
+    const resFive = evaluateBoard(gFive, new Set(['19,3']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(resFive.matchedWords.length, 1);
+    assert.equal(resFive.matchedWords[0].word, 'VVVVV', '5 identical letters match as maximal 5-letter run');
+    assert.equal(resFive.earnedWildcard, true, '5-letter same-letter run awards wildcard (*)');
+
+    // Same-letter runs must NOT be recorded in recentWords (WORDS LOG) or longestWord
+    const bLog = new Board(0, LANGUAGES.en, en.words);
+    bLog.grid = emptyGrid();
+    bLog.grid[19][0] = makeCell('B', 'I');
+    bLog.grid[19][1] = makeCell('B', 'O');
+    bLog.grid[19][2] = makeCell('B', 'Z');
+    bLog.cascadeChain = 1;
+    bLog._evaluateAfterChange(new Set(['19,1']));
+    assert.equal(bLog.recentWords.length, 0, 'Same-letter run is not added to WORDS LOG');
+    assert.equal(bLog.longestWord, '', 'Same-letter run is not recorded as longestWord');
   }
-  console.log('PASS: 3-same-letter matches (mixed & x3 same-color bonus; wildcards excluded)');
+  console.log('PASS: 3+ same-letter runs (3/4/5+, x3 same-color bonus, wildcards excluded)');
+
+  // 19. Productive 2-letter bigrams & board-aware 4-letter finisher dealing across all 4 languages
+  {
+    const { PieceBag } = await import('../src/engine/bag.js');
+    for (const [code, dict] of [['en', en], ['es', es], ['pt', pt], ['fr', fr]]) {
+      const bag = new PieceBag(LANGUAGES[code], dict.words);
+      assert.ok(bag.fourLetterIndex && bag.fourLetterIndex.commonBigrams.length >= 40, `${code} builds productive 2-letter bigram pool`);
+      const validLetters = new Set(LANGUAGES[code].alphabet.split(''));
+      for (const pair of bag.fourLetterIndex.commonBigrams) {
+        assert.equal(pair.length, 2);
+        assert.ok(validLetters.has(pair[0]) && validLetters.has(pair[1]), `${code} bigram "${pair}" uses only valid alphabet letters`);
+      }
+    }
+
+    // Board-aware finisher: horizontal open stem "ST" on row 19 with open (2,3) -> returns a valid 4-letter suffix/prefix pair
+    const bagEn = new PieceBag(LANGUAGES.en, en.words);
+    const gHoriz = emptyGrid();
+    gHoriz[19][0] = makeCell('S', 'I');
+    gHoriz[19][1] = makeCell('T', 'O');
+    const pairH = bagEn._pickBoardFinisherPair(gHoriz);
+    assert.ok(pairH && pairH.length === 2, 'Finds horizontal 4-letter finisher for open "ST" stem');
+    const fwdH = 'ST' + pairH[0] + pairH[1];
+    const swapH = 'ST' + pairH[1] + pairH[0];
+    const revH1 = pairH[0] + pairH[1] + 'TS';
+    const revH2 = pairH[1] + pairH[0] + 'TS';
+    assert.ok(
+      en.words.has(fwdH) || en.words.has(swapH) || en.words.has(revH1) || en.words.has(revH2),
+      `Finisher pair "${pairH.join('')}" completes a real 4-letter word with "ST"`
+    );
+
+    // Vertical column-top stem: "A" over "R" in col 4 -> completes a 4-letter word ending in "AR" or starting with "RA"
+    const gVert = emptyGrid();
+    gVert[18][4] = makeCell('A', 'I');
+    gVert[19][4] = makeCell('R', 'O');
+    const pairV = bagEn._pickBoardFinisherPair(gVert);
+    assert.ok(pairV && pairV.length === 2, 'Finds vertical 4-letter finisher for open "A/R" column stem');
+    const v1 = pairV[0] + pairV[1] + 'AR';
+    const v2 = pairV[1] + pairV[0] + 'AR';
+    const v3 = 'RA' + pairV[0] + pairV[1];
+    const v4 = 'RA' + pairV[1] + pairV[0];
+    assert.ok(
+      en.words.has(v1) || en.words.has(v2) || en.words.has(v3) || en.words.has(v4),
+      `Vertical finisher pair "${pairV.join('')}" completes a real 4-letter word with "A/R"`
+    );
+  }
+  console.log('PASS: Bigram syllable pieces & board-aware 4-letter finishers (EN/ES/PT/FR)');
+
+  // 20. Hybrid 5-piece Bonus Quests (concrete themes EN/ES/PT/FR + structural challenges + 2P shared race)
+  {
+    const { getFilteredThemes, createRandomQuest, checkQuestMatch, isPalindromeWord } = await import('../src/engine/quests.js');
+
+    // Every language has rich concrete themes (ANIMAL, FOOD, NATURE, COLOR) with playable short words
+    for (const [code, dict] of [['en', en], ['es', es], ['pt', pt], ['fr', fr]]) {
+      const themes = getFilteredThemes(code, dict.words);
+      for (const themeId of ['animal', 'food', 'nature', 'color']) {
+        assert.ok(themes[themeId].words.size >= 30, `${code} ${themeId} theme has >= 30 valid words`);
+        assert.ok(themes[themeId].shortWords.length >= 6, `${code} ${themeId} theme has >= 6 short (3-4) words`);
+      }
+    }
+
+    // Palindrome helper
+    assert.equal(isPalindromeWord('EYE'), true);
+    assert.equal(isPalindromeWord('RADAR'), true);
+    assert.equal(isPalindromeWord('CAT'), false);
+
+    // 5-piece lifecycle & theme quest completion with x4 score bonus
+    const sfxLog = [];
+    const bq = new Board(0, LANGUAGES.en, en.words, { onSfx: (n) => sfxLog.push(n) });
+    const enThemes = getFilteredThemes('en', en.words);
+    bq.activeQuest = {
+      id: 'animal',
+      kind: 'theme',
+      label: 'ANIMAL',
+      bonusMult: 4,
+      piecesLeft: 5,
+      totalPieces: 5,
+      targetLetter: null,
+      themeWords: enThemes.animal.words,
+      themeShortWords: enThemes.animal.shortWords,
+      age: 0,
+    };
+
+    // Non-matching turn ticks countdown from 5 -> 4
+    bq.pendingEndOfTurnLock = { newCellObjs: new Set() };
+    bq._applyEndOfTurnPenalties();
+    assert.equal(bq.activeQuest.piecesLeft, 4, 'Quest counts down 1 per dropped piece (5 -> 4)');
+
+    // Matching an animal word ("CAT") completes the quest, awards x4 total score & plays 'quest' SFX
+    bq.grid = emptyGrid();
+    bq.grid[19][0] = makeCell('C', 'I');
+    bq.grid[19][1] = makeCell('A', 'O');
+    bq.grid[19][2] = makeCell('T', 'Z');
+    const baseEval = evaluateBoard(bq.grid, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
+    assert.ok(checkQuestMatch(bq.activeQuest, baseEval, 1), 'CAT satisfies ANIMAL quest');
+    bq.score = 0;
+    bq.cascadeChain = 1;
+    bq._evaluateAfterChange(new Set(['19,1']));
+    assert.equal(bq.score, baseEval.totalWordScore * 4, 'ANIMAL quest grants x4 total word score');
+    assert.equal(bq.activeQuest, null, 'Completed quest clears immediately');
+    assert.ok(sfxLog.includes('quest'), 'Plays triumphant quest completion SFX');
+
+    // Structural quest (palindrome) & 5-piece expiry
+    const qPal = createRandomQuest(LANGUAGES.en, en.words, emptyGrid(), null);
+    assert.equal(qPal.piecesLeft, 5, 'Every spawned quest starts at 5 pieces');
+    assert.equal(qPal.totalPieces, 5);
+    assert.ok(qPal.label.length <= 10, `Quest label "${qPal.label}" fits compact HUD (<= 10 chars)`);
+
+    // 2P shared race quest: winner sends 1 bonus garbage row & clears shared quest
+    const vm = new VersusManager();
+    const b1 = new Board(0, LANGUAGES.en, en.words, { externalQuest: true });
+    const b2 = new Board(1, LANGUAGES.en, en.words, { externalQuest: true });
+    vm.sharedQuest = createRandomQuest(LANGUAGES.en, en.words, b1.grid, null);
+    vm.questTurnsLeft = 10;
+    vm.handleQuestComplete(0, [b1, b2]);
+    assert.equal(vm.sharedQuest, null, '2P shared quest clears when first player completes it');
+    assert.equal(b2.pendingGarbage, 1, '2P quest winner sends 1 bonus curse row to opponent');
+  }
+  console.log('PASS: 5-piece hybrid bonus quests (themes EN/ES/PT/FR, structural, x4 reward & 2P race)');
 
   console.log('\nALL ENGINE TESTS PASSED!');
 }

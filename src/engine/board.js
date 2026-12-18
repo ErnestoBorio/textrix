@@ -36,9 +36,12 @@ import {
   MAX_WORD_LEN,
   TILE_AGE_ROTTEN,
   TILE_AGE_STONE,
+  QUEST_FIRST_AFTER_PIECES,
+  QUEST_COOLDOWN_PIECES,
 } from '../config.js';
 import { PieceBag } from './bag.js';
 import { evaluateBoard } from './wordMatcher.js';
+import { createRandomQuest, checkQuestMatch } from './quests.js';
 
 // 4-way 90-degree clockwise orientations for the 2-block piece (cells[0] = A, cells[1] = B)
 const PIECE_2_ROTATIONS = [
@@ -128,14 +131,30 @@ export class Board {
     this.playTime = 0; // active gameplay seconds (used for progressive speed ramp)
     this.pendingEndOfTurnLock = null; // { newCellObjs: Set<object> }
 
+    // 5-piece arcade bonus quests (1P local, or delegated to VersusManager in 2P)
+    this.questsEnabled = this.callbacks.questsEnabled !== false;
+    this.externalQuest = Boolean(this.callbacks.externalQuest);
+    this.activeQuest = null;
+    this.questCooldown = QUEST_FIRST_AFTER_PIECES;
+    this.lastQuestId = null;
+
     this._populateStartingRows(START_MAX_HEIGHT);
     this._fillNextQueue();
     this._spawnPiece(false);
   }
 
+  _getActiveQuest() {
+    if (!this.questsEnabled) return null;
+    if (this.externalQuest && this.callbacks.getSharedQuest) {
+      return this.callbacks.getSharedQuest();
+    }
+    return this.activeQuest;
+  }
+
   _fillNextQueue() {
+    const q = this._getActiveQuest();
     while (this.nextQueue.length < NEXT_QUEUE_SIZE) {
-      this.nextQueue.push(this.bag.nextPiece());
+      this.nextQueue.push(this.bag.nextPiece(this.grid, q));
     }
   }
 
@@ -611,6 +630,26 @@ export class Board {
       this.shakeTimer = Math.max(this.shakeTimer, 0.16);
       this._emitSfx('garbage');
     }
+
+    // Advance 5-piece bonus quest countdown / spawn cooldown (once per dropped piece)
+    if (this.questsEnabled) {
+      if (this.externalQuest) {
+        if (this.callbacks.onTurnEnd) this.callbacks.onTurnEnd(this.playerIndex);
+      } else if (this.activeQuest) {
+        this.activeQuest.piecesLeft--;
+        if (this.activeQuest.piecesLeft <= 0) {
+          this.activeQuest = null;
+          this.questCooldown = QUEST_COOLDOWN_PIECES;
+        }
+      } else {
+        this.questCooldown--;
+        if (this.questCooldown <= 0) {
+          this.activeQuest = createRandomQuest(this.langPack, this.dictSet, this.grid, this.lastQuestId);
+          this.lastQuestId = this.activeQuest.id;
+          this._emitSfx('questStart');
+        }
+      }
+    }
   }
 
   _petrifyCell(r, c) {
@@ -676,12 +715,14 @@ export class Board {
       const m = result.matchedWords[wi];
       if (!m.isTriple && m.word.length > this.longestWord.length) this.longestWord = m.word;
       if (m.finalScore > this.bestWordScore) this.bestWordScore = m.finalScore;
-      this.recentWords.unshift({
-        word: m.word,
-        score: m.finalScore,
-        mult: m.totalMult,
-      });
-      if (this.recentWords.length > 6) this.recentWords.pop();
+      if (!m.isTriple) {
+        this.recentWords.unshift({
+          word: m.word,
+          score: m.finalScore,
+          mult: m.totalMult,
+        });
+        if (this.recentWords.length > 6) this.recentWords.pop();
+      }
 
       const avgC = m.cells.reduce((sum, p) => sum + p.c, 0) / m.cells.length;
       const minR = m.cells.reduce((best, p) => Math.min(best, p.r), ROWS);
@@ -705,6 +746,29 @@ export class Board {
 
     if (leveledUp) {
       this._addPopup(`LEVEL ${this.level}!`, '', anchorX, anchorY, '#ffe066');
+    }
+
+    // Check active 5-piece bonus quest completion!
+    const currentQuest = this._getActiveQuest();
+    if (currentQuest) {
+      const qMatch = checkQuestMatch(currentQuest, result, this.cascadeChain);
+      if (qMatch) {
+        const questBonus = Math.round(qMatch.finalScore * (currentQuest.bonusMult - 1));
+        this.score += questBonus;
+        this._emitSfx('quest');
+        this._addPopup(`QUEST x${currentQuest.bonusMult}!`, `+${questBonus}`, anchorX, anchorY, '#ffd000');
+        for (const pos of qMatch.cells) {
+          this._spawnSparks((pos.c + 0.5) * TILE, (pos.r + 0.5) * TILE, '#ffd000', 5);
+        }
+        if (this.externalQuest) {
+          if (this.callbacks.onQuestComplete) {
+            this.callbacks.onQuestComplete(this.playerIndex, currentQuest);
+          }
+        } else {
+          this.activeQuest = null;
+          this.questCooldown = QUEST_COOLDOWN_PIECES;
+        }
+      }
     }
 
     this._emitSfx('word', {
@@ -849,6 +913,9 @@ export class Board {
 
   update(dt) {
     this.boardTime += dt;
+    if (this.activeQuest) {
+      this.activeQuest.age += dt;
+    }
     if (this.slowTimeTimer > 0) {
       this.slowTimeTimer = Math.max(0, this.slowTimeTimer - dt);
     }

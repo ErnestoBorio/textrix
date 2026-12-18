@@ -584,17 +584,30 @@ export class Renderer {
     }
     ctx.restore();
 
-    // Big beveled 11x11 block logo: T E X T R I X
-    const logoTotalW = LOGO_WORD.length * 14 - 3;
+    // Big beveled 28x28 header block logo: T E X T R I X waving smoothly
+    const tileSz = this.sprites.titleTileSize || 28;
+    const tileCount = this.sprites.titleTileCount || LOGO_WORD.length;
+    const tileGap = 4;
+    const tileStep = tileSz + tileGap;
+    const logoTotalW = tileCount * tileStep - tileGap;
     const logoStartX = Math.floor((CANVAS_1P_W - logoTotalW) / 2);
-    for (let i = 0; i < LOGO_WORD.length; i++) {
+    const strip = this.sprites.titleStrip;
+    const stripReady = strip && strip.complete && strip.naturalWidth > 0;
+    for (let i = 0; i < tileCount; i++) {
       const bob = Math.round(Math.sin(this.time * 6.2 - i * 0.75) * 3);
-      const sprite = this.sprites.getBlockSprite(PIECE_TYPES[i % PIECE_TYPES.length], LOGO_WORD[i]);
-      const lx = logoStartX + i * 14;
-      const ly = 28 + bob;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(lx + 2, ly + 2, TILE, TILE);
-      ctx.drawImage(sprite, lx, ly);
+      const lx = logoStartX + i * tileStep;
+      const ly = 15 + bob;
+      // Pixel-rounded drop shadow matching the tile silhouette
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+      ctx.fillRect(lx + 4, ly + 2, tileSz - 4, tileSz);
+      ctx.fillRect(lx + 2, ly + 4, tileSz, tileSz - 4);
+      ctx.fillRect(lx + 3, ly + 3, tileSz - 2, tileSz - 2);
+      if (stripReady) {
+        ctx.drawImage(strip, i * tileSz, 0, tileSz, tileSz, lx, ly, tileSz, tileSz);
+      } else {
+        const fallback = this.sprites.getBlockSprite(PIECE_TYPES[i % PIECE_TYPES.length], LOGO_WORD[i]);
+        ctx.drawImage(fallback, lx, ly, tileSz, tileSz);
+      }
     }
 
     // Menu box: 3 option lines + centered TUTORIAL button (x=36..284, y=56..161)
@@ -777,26 +790,32 @@ export class Renderer {
 
     // Left HUD panel (x: 14..102, y: 8..232, flush with playfield outer border)
     this._drawPanel(lx, 8, 88, 224);
-    drawText(ctx, 'TEXTRIX', lx + 44, 17, '#5ce1f6', 'center', '#000000');
-    drawText(ctx, LANGUAGES[meta.lang].name, lx + 44, 29, '#ffe066', 'center', '#000000');
+    drawText(ctx, 'TEXTRIX', lx + 44, 16, '#5ce1f6', 'center', '#000000');
+    drawText(ctx, LANGUAGES[meta.lang].name, lx + 44, 28, '#ffe066', 'center', '#000000');
 
-    drawText(ctx, 'LEVEL', lx + 6, 50, '#8fa6db');
-    drawText(ctx, String(board.level), lx + 82, 62, '#ffffff', 'right', '#000000');
+    ctx.fillStyle = '#253154';
+    ctx.fillRect(lx + 5, 40, 78, 1);
 
-    drawText(ctx, 'WORDS', lx + 6, 82, '#8fa6db');
-    drawText(ctx, String(board.wordsCount), lx + 82, 94, '#a8ff78', 'right', '#000000');
+    drawText(ctx, 'LEVEL', lx + 6, 47, '#8fa6db');
+    drawText(ctx, String(board.level), lx + 82, 47, '#ffffff', 'right', '#000000');
 
-    drawText(ctx, 'CHAIN', lx + 6, 114, '#8fa6db');
-    drawText(ctx, `x${Math.max(1, board.maxChain)}`, lx + 82, 126, '#ffe066', 'right', '#000000');
+    drawText(ctx, 'WORDS', lx + 6, 61, '#8fa6db');
+    drawText(ctx, String(board.wordsCount), lx + 82, 61, '#a8ff78', 'right', '#000000');
+
+    drawText(ctx, 'CHAIN', lx + 6, 75, '#8fa6db');
+    drawText(ctx, `x${Math.max(1, board.maxChain)}`, lx + 82, 75, '#ffe066', 'right', '#000000');
+
+    // 5-piece Bonus Quest card (y: 91..139)
+    this._drawQuestCard1P(board.activeQuest, lx + 3, 91, 82, 48);
 
     // Slow-time bar when active
     if (board.slowTimeTimer > 0) {
-      drawText(ctx, 'SLOW', lx + 6, 143, '#5ce1f6');
+      drawText(ctx, 'SLOW', lx + 6, 145, '#5ce1f6');
       const ratio = Math.min(1, board.slowTimeTimer / 6.0);
       ctx.fillStyle = '#192642';
-      ctx.fillRect(lx + 40, 145, 42, 4);
+      ctx.fillRect(lx + 40, 147, 42, 4);
       ctx.fillStyle = '#5ce1f6';
-      ctx.fillRect(lx + 40, 145, Math.round(42 * ratio), 4);
+      ctx.fillRect(lx + 40, 147, Math.round(42 * ratio), 4);
     }
 
     // Compact controls reminder
@@ -885,46 +904,65 @@ export class Renderer {
     this._drawPlayfield(boards[0], p1X, 10, meta.paused, p1EndLines);
     this._drawPlayfield(boards[1], p2X, 10, meta.paused, p2EndLines);
 
-    // Upcoming 2-block vertical piece strips above the middle HUD frame (1UP flush with playfield top border at y=8)
-    this._drawUpcomingStrip(boards[0], hudX, 8, hudW, '1UP', 'left');
-    this._drawUpcomingStrip(boards[1], hudX, 41, hudW, '2UP', 'right');
+    // Top title header bar above both upcoming queues (y=8..25, flush with playfield top border)
+    this._drawPanel(hudX, 8, hudW, 18);
+    drawText(ctx, 'TEXTRIX', hudX + 6, 13, '#5ce1f6', 'left', '#000000');
+    drawText(ctx, LANGUAGES[meta.lang].name, hudX + hudW - 6, 13, '#ffe066', 'right', '#000000');
 
-    // Center HUD starts below the two 30px upcoming strips (y=75..232, flush with playfield bottom border)
-    this._drawPanel(hudX, 75, hudW, 157);
-    drawText(ctx, 'TEXTRIX', hudX + 6, 82, '#5ce1f6', 'left', '#000000');
-    drawText(ctx, LANGUAGES[meta.lang].name, hudX + hudW - 6, 82, '#ffe066', 'right', '#000000');
+    // Upcoming 2-block vertical piece strips below the title bar
+    this._drawUpcomingStrip(boards[0], hudX, 29, hudW, '1UP', 'left');
+    this._drawUpcomingStrip(boards[1], hudX, 62, hudW, '2UP', 'right');
+
+    // Center HUD starts below the two 30px upcoming strips (y=95..231, flush with playfield bottom border)
+    this._drawPanel(hudX, 95, hudW, 137);
 
     // Wins tally
-    this._drawPanel(hudX + 12, 93, hudW - 24, 16, '#2d3d68', '#0e1528');
-    drawText(ctx, `1UP ${versus.wins[0]} - ${versus.wins[1]} 2UP`, hudCX, 97, '#ffffff', 'center', '#000000');
+    this._drawPanel(hudX + 12, 100, hudW - 24, 15, '#2d3d68', '#0e1528');
+    drawText(ctx, `1UP ${versus.wins[0]} - ${versus.wins[1]} 2UP`, hudCX, 104, '#ffffff', 'center', '#000000');
 
     // 1UP vs 2UP Levels, Scores & Words count
     const p1WordsLabel = `${boards[0].wordsCount} ${boards[0].wordsCount === 1 ? 'WORD' : 'WORDS'}`;
     const p2WordsLabel = `${boards[1].wordsCount} ${boards[1].wordsCount === 1 ? 'WORD' : 'WORDS'}`;
 
-    drawText(ctx, '1UP', hudX + 6, 114, '#5ce1f6');
-    drawText(ctx, `LV ${boards[0].level}`, hudX + 38, 114, '#ffe066', 'left', '#000000');
-    drawText(ctx, String(boards[0].score), hudX + 6, 124, '#ffffff', 'left', '#000000');
-    drawText(ctx, p1WordsLabel, hudX + 6, 134, '#96a8cf');
+    drawText(ctx, '1UP', hudX + 6, 119, '#5ce1f6');
+    drawText(ctx, `LV ${boards[0].level}`, hudX + 38, 119, '#ffe066', 'left', '#000000');
+    drawText(ctx, String(boards[0].score), hudX + 6, 129, '#ffffff', 'left', '#000000');
+    drawText(ctx, p1WordsLabel, hudX + 6, 139, '#96a8cf');
 
-    drawText(ctx, '2UP', hudX + hudW - 6, 114, '#a8ff78', 'right');
-    drawText(ctx, `LV ${boards[1].level}`, hudX + hudW - 38, 114, '#ffe066', 'right', '#000000');
-    drawText(ctx, String(boards[1].score), hudX + hudW - 6, 124, '#ffffff', 'right', '#000000');
-    drawText(ctx, p2WordsLabel, hudX + hudW - 6, 134, '#96a8cf', 'right');
+    drawText(ctx, '2UP', hudX + hudW - 6, 119, '#a8ff78', 'right');
+    drawText(ctx, `LV ${boards[1].level}`, hudX + hudW - 38, 119, '#ffe066', 'right', '#000000');
+    drawText(ctx, String(boards[1].score), hudX + hudW - 6, 129, '#ffffff', 'right', '#000000');
+    drawText(ctx, p2WordsLabel, hudX + hudW - 6, 139, '#96a8cf', 'right');
 
     ctx.fillStyle = '#253154';
-    ctx.fillRect(hudX + 5, 145, hudW - 10, 1);
+    ctx.fillRect(hudX + 5, 149, hudW - 10, 1);
 
-    // Recent words side-by-side
-    drawText(ctx, '1UP WORDS', hudX + 6, 149, '#5ce1f6');
-    drawText(ctx, '2UP WORDS', hudX + hudW - 6, 149, '#a8ff78', 'right');
-    for (let i = 0; i < 3; i++) {
-      const y = 160 + i * 10;
-      if (boards[0].recentWords[i]) {
-        drawText(ctx, boards[0].recentWords[i].word.slice(0, 9), hudX + 6, y, i === 0 ? '#ffe066' : '#d2dcf5');
+    // Shared 2P Race Quest banner when active, above recent words
+    if (versus.sharedQuest) {
+      this._drawQuestStrip2P(versus.sharedQuest, hudX + 4, 152, hudW - 8, 15);
+      drawText(ctx, '1UP WORDS', hudX + 6, 170, '#5ce1f6');
+      drawText(ctx, '2UP WORDS', hudX + hudW - 6, 170, '#a8ff78', 'right');
+      for (let i = 0; i < 2; i++) {
+        const y = 179 + i * 7;
+        if (boards[0].recentWords[i]) {
+          drawText(ctx, boards[0].recentWords[i].word.slice(0, 9), hudX + 6, y, i === 0 ? '#ffe066' : '#d2dcf5');
+        }
+        if (boards[1].recentWords[i]) {
+          drawText(ctx, boards[1].recentWords[i].word.slice(0, 9), hudX + hudW - 6, y, i === 0 ? '#ffe066' : '#d2dcf5', 'right');
+        }
       }
-      if (boards[1].recentWords[i]) {
-        drawText(ctx, boards[1].recentWords[i].word.slice(0, 9), hudX + hudW - 6, y, i === 0 ? '#ffe066' : '#d2dcf5', 'right');
+    } else {
+      // Recent words side-by-side
+      drawText(ctx, '1UP WORDS', hudX + 6, 153, '#5ce1f6');
+      drawText(ctx, '2UP WORDS', hudX + hudW - 6, 153, '#a8ff78', 'right');
+      for (let i = 0; i < 3; i++) {
+        const y = 163 + i * 10;
+        if (boards[0].recentWords[i]) {
+          drawText(ctx, boards[0].recentWords[i].word.slice(0, 9), hudX + 6, y, i === 0 ? '#ffe066' : '#d2dcf5');
+        }
+        if (boards[1].recentWords[i]) {
+          drawText(ctx, boards[1].recentWords[i].word.slice(0, 9), hudX + hudW - 6, y, i === 0 ? '#ffe066' : '#d2dcf5', 'right');
+        }
       }
     }
 
@@ -950,6 +988,100 @@ export class Renderer {
       this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
     } else if (meta.paused) {
       this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'PAUSED', 'P/SPACE: RESUME', null);
+    }
+  }
+
+  _drawQuestCard1P(quest, x, y, w, h) {
+    const ctx = this.ctx;
+    if (!quest) {
+      ctx.fillStyle = '#0d1324';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#1f2b4a';
+      ctx.fillRect(x, y, w, 1);
+      ctx.fillRect(x, y + h - 1, w, 1);
+      ctx.fillRect(x, y, 1, h);
+      ctx.fillRect(x + w - 1, y, 1, h);
+      drawText(ctx, 'QUEST', x + Math.floor(w / 2), y + 13, '#3b4d78', 'center');
+      drawText(ctx, '---', x + Math.floor(w / 2), y + 27, '#2a3759', 'center');
+      return;
+    }
+
+    const introFlash = quest.age < 0.45 && Math.floor(quest.age * 16) % 2 === 0;
+    const urgent = quest.piecesLeft <= 1;
+    const pulse = Math.floor(this.time * 4) % 2 === 0;
+    const borderCol = introFlash
+      ? '#ffffff'
+      : urgent
+        ? (pulse ? '#ff5c6c' : '#a82638')
+        : (pulse ? '#ffe066' : '#b8942e');
+
+    ctx.fillStyle = introFlash ? '#273866' : '#111b36';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = borderCol;
+    ctx.fillRect(x, y, w, 1);
+    ctx.fillRect(x, y + h - 1, w, 1);
+    ctx.fillRect(x, y, 1, h);
+    ctx.fillRect(x + w - 1, y, 1, h);
+
+    const cx = x + Math.floor(w / 2);
+    drawText(ctx, `QUEST x${quest.bonusMult}`, cx, y + 6, '#ffe066', 'center', '#000000');
+    drawText(ctx, quest.label, cx, y + 19, '#5ce1f6', 'center', '#000000');
+
+    // 5-piece countdown pips
+    const total = quest.totalPieces || 5;
+    const pipW = 10;
+    const pipH = 6;
+    const pipGap = 3;
+    const rowW = total * pipW + (total - 1) * pipGap;
+    const px0 = x + Math.floor((w - rowW) / 2);
+    const py = y + 34;
+    for (let i = 0; i < total; i++) {
+      const filled = i < quest.piecesLeft;
+      const px = px0 + i * (pipW + pipGap);
+      ctx.fillStyle = filled ? (urgent ? '#ff5c6c' : '#ffd000') : '#1c2642';
+      ctx.fillRect(px, py, pipW, pipH);
+      if (filled) {
+        ctx.fillStyle = urgent ? '#ff9aa4' : '#fff2a6';
+        ctx.fillRect(px, py, pipW - 1, 1);
+        ctx.fillRect(px, py, 1, pipH - 1);
+      }
+    }
+  }
+
+  _drawQuestStrip2P(quest, x, y, w, h) {
+    const ctx = this.ctx;
+    const introFlash = quest.age < 0.45 && Math.floor(quest.age * 16) % 2 === 0;
+    const urgent = quest.piecesLeft <= 1;
+    const pulse = Math.floor(this.time * 4) % 2 === 0;
+    const borderCol = introFlash
+      ? '#ffffff'
+      : urgent
+        ? (pulse ? '#ff5c6c' : '#a82638')
+        : (pulse ? '#ffe066' : '#b8942e');
+
+    ctx.fillStyle = introFlash ? '#273866' : '#111b36';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = borderCol;
+    ctx.fillRect(x, y, w, 1);
+    ctx.fillRect(x, y + h - 1, w, 1);
+    ctx.fillRect(x, y, 1, h);
+    ctx.fillRect(x + w - 1, y, 1, h);
+
+    drawText(ctx, `${quest.label} x${quest.bonusMult}`, x + 4, y + 4, '#ffe066', 'left', '#000000');
+
+    // 5 compact pips on right side
+    const total = quest.totalPieces || 5;
+    const pipW = 5;
+    const pipH = 5;
+    const pipGap = 2;
+    const rowW = total * pipW + (total - 1) * pipGap;
+    const px0 = x + w - 4 - rowW;
+    const py = y + 5;
+    for (let i = 0; i < total; i++) {
+      const filled = i < quest.piecesLeft;
+      const px = px0 + i * (pipW + pipGap);
+      ctx.fillStyle = filled ? (urgent ? '#ff5c6c' : '#ffd000') : '#1c2642';
+      ctx.fillRect(px, py, pipW, pipH);
     }
   }
 

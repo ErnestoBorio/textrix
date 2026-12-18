@@ -401,6 +401,18 @@ function buildTicTicTac() {
   return unpackGeneratedSong(GENERATED_SONGS['tic-tic-tac']);
 }
 
+// Musical tonic cadence ("button" note + chord + bass root) played on the final downbeat
+// right before rotating to the next track so no song ends abruptly on a turnaround.
+const SONG_ENDINGS = {
+  'garota-de-ipanema': { note: 'F4', chord: ['A3', 'C4', 'E4', 'G4'], bass: 'F2' },
+  'lambada':           { note: 'D4', chord: ['F3', 'A3', 'D4'],       bass: 'D2' },
+  'mas-que-nada':      { note: 'G4', chord: ['Bb3', 'D4', 'F4'],      bass: 'G2' },
+  'magalenha':         { note: 'D5', chord: ['D3', 'Fs3', 'A3'],      bass: 'D2' },
+  'samba-de-janeiro':  { note: 'A4', chord: ['E3', 'A3', 'C4'],       bass: 'A2' },
+  'xibom-bombom':      { note: 'A4', chord: ['Cs4', 'E4', 'A4'],      bass: 'A2' },
+  'tic-tic-tac':       { note: 'A4', chord: ['C4', 'E4', 'A4'],       bass: 'A2' },
+};
+
 export const SONGS = [
   buildGarotaDeIpanema(),
   buildLambada(),
@@ -409,4 +421,7 @@ export const SONGS = [
   buildSambaDeJaneiro(),
   buildXibomBombom(),
   buildTicTicTac(),
-];
+].map((song) => ({
+  ...song,
+  ending: SONG_ENDINGS[song.id] || null,
+}));

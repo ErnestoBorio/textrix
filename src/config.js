@@ -74,4 +74,9 @@ export const WORDS_PER_LEVEL = 10;          // Words matched per level-up
 export const TILE_AGE_ROTTEN = 40;          // Turns until a placed letter becomes half-rotten (still usable)
 export const TILE_AGE_STONE = 50;           // Turns until a placed letter petrifies into stone
 
+// Optional arcade bonus quests (5 dropped pieces each)
+export const QUEST_DURATION_PIECES = 5;     // Each quest lasts 5 dropped pieces
+export const QUEST_FIRST_AFTER_PIECES = 3;  // Pieces dropped before the first quest appears
+export const QUEST_COOLDOWN_PIECES = 4;     // Breather pieces between quests
+
 export const STORAGE_KEY = 'textrix_highscores_v1';

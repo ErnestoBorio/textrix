@@ -66,7 +66,7 @@ export class TutorialController {
     this.stepIndex = 0;
     this.stepTime = 0;
     this.animCycleTimer = 0;
-    this.board = new Board(0, langPack, dictSet);
+    this.board = new Board(0, langPack, dictSet, { questsEnabled: false });
     this.steps = this._buildSteps();
     this._applyStep(0);
   }
@@ -118,6 +118,7 @@ export class TutorialController {
     b.pendingGarbage = 0;
     b.incomingCurseNotice = 0;
     b.popups = [];
+    b.activeQuest = null;
     b.particles = [];
     b.shakeTimer = 0;
     b.dangerRow = 1;
@@ -350,10 +351,10 @@ export class TutorialController {
       {
         title: 'LONG WORDS & BLAST',
         lines: [
-          '4 LETTERS: 4-WAY BLAST!',
+          '4 LETTERS: 4-WAY BLAST',
           '5+ LETTERS: 8-WAY BLAST',
-          'AND EARNS A SURPRISE',
-          'WILDCARD (*) BLOCK!',
+          '4+ LETTERS ALSO EARN A',
+          'SURPRISE WILDCARD (*)!',
         ],
         spotlights: [cellRect(18, 0, 2, 7, 2)],
         balloon: { x: 42, y: 36, w: 236, dir: 'down', tx: BOARD_X + 3 * TILE, ty: BOARD_Y + 18 * TILE - 2 },

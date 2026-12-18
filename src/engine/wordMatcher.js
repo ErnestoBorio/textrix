@@ -104,15 +104,16 @@ function resolveWord(sliceCells, dictSet, langPack) {
 }
 
 /**
- * Checks if a 3-cell slice consists of 3 identical real letters (wildcards '*' do not count).
+ * Checks if a slice of 3+ cells consists of identical real letters (wildcards '*' do not count).
  */
-function resolveTriple(sliceCells) {
-  if (sliceCells.length !== 3) return null;
-  const a = sliceCells[0].cell.letter;
-  const b = sliceCells[1].cell.letter;
-  const c = sliceCells[2].cell.letter;
-  if (a === '*' || b === '*' || c === '*') return null;
-  return a === b && b === c ? a.repeat(3) : null;
+function resolveSameLetterRun(sliceCells) {
+  if (sliceCells.length < MIN_WORD_LEN) return null;
+  const first = sliceCells[0].cell.letter;
+  if (first === '*') return null;
+  for (let i = 1; i < sliceCells.length; i++) {
+    if (sliceCells[i].cell.letter !== first) return null;
+  }
+  return first.repeat(sliceCells.length);
 }
 
 /**
@@ -140,7 +141,10 @@ function scoreCandidate(word, sliceCells, langPack, isTriple = false) {
   }
 
   const colorMatch = sameColor && firstColor !== null;
-  const lenFactor = isTriple ? TRIPLE_MATCH_FACTOR : (WORD_LENGTH_MULT[word.length] || word.length * 14);
+  const wordFactor = WORD_LENGTH_MULT[word.length] || word.length * 14;
+  const lenFactor = isTriple
+    ? (word.length === 3 ? TRIPLE_MATCH_FACTOR : Math.round(wordFactor * 0.6))
+    : wordFactor;
   const colorMult = colorMatch ? MULT_COLOR_MATCH : 1;
   const baseScore = Math.round(letterSum * lenFactor * colorMult);
 
@@ -182,7 +186,7 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
 
       const fwdWord = resolveWord(slice, dictSet, langPack);
       const revWord = resolveWord(revSlice, dictSet, langPack);
-      const tripleWord = !fwdWord && !revWord && len === 3 ? resolveTriple(slice) : null;
+      const tripleWord = !fwdWord && !revWord ? resolveSameLetterRun(slice) : null;
 
       if (!fwdWord && !revWord && !tripleWord) continue;
 
@@ -221,6 +225,7 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
         orientation,
         isBackward,
         isTriple,
+        usedWildcard: chosenSlice.some((item) => item.cell.letter === '*'),
         cells: chosenSlice.map((item) => ({ r: item.r, c: item.c })),
         ...chosenInfo,
       });
@@ -361,7 +366,9 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
       extraMult *= MULT_BACKWARD;
       badges.push(`REV x${MULT_BACKWARD}`);
     }
-    if (m.isTriple) badges.push('TRIPLE');
+    if (m.isTriple) {
+      badges.push(m.length === 3 ? 'TRIPLE' : m.length === 4 ? 'QUAD' : `${m.length}x MATCH`);
+    }
     if (m.colorMatch) badges.push(`COLOR x${MULT_COLOR_MATCH}`);
     if (hasCrossword) {
       extraMult *= MULT_CROSSWORD;
@@ -424,15 +431,17 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
       }
     }
 
-    // 5+ letter perk: Wildcard (*) earned on next spawn; 6+ also grants brief slow-time
-    if (m.length >= 5) {
+    // 4+ letter perk: Wildcard (*) earned on direct non-wildcard matches only (no wildcard chains or cascades);
+    // 6+ letter words still grant brief slow-time
+    const canEarnWildcard = m.length >= 4 && !m.usedWildcard && chainMult === 1;
+    if (canEarnWildcard) {
       earnedWildcard = true;
-      if (m.length >= 6) {
-        earnedSlowTime = true;
-        badges.push('WILD+SLOW!');
-      } else {
-        badges.push('WILD!');
-      }
+    }
+    if (m.length >= 6) {
+      earnedSlowTime = true;
+      badges.push(canEarnWildcard ? 'WILD+SLOW!' : 'SLOW!');
+    } else if (canEarnWildcard) {
+      badges.push('WILD!');
     }
   }
 
