@@ -221,7 +221,8 @@ export class Board {
     const maxCheck = Math.min(MAX_WORD_LEN, run.length);
     for (let len = MIN_WORD_LEN; len <= maxCheck; len++) {
       const sub = run.slice(run.length - len);
-      if (this.dictSet && this.dictSet.has(sub)) return true;
+      const rev = sub.split('').reverse().join('');
+      if (this.dictSet && (this.dictSet.has(sub) || this.dictSet.has(rev))) return true;
     }
     return false;
   }
