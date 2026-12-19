@@ -5,12 +5,19 @@ import {
   MAX_WORD_LEN,
   WORD_LENGTH_MULT,
   MULT_CROSSWORD,
+  MULT_SAME_COLOR,
 } from '../config.js';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 function cellKey(r, c) {
   return `${r},${c}`;
+}
+
+function isSameColor(slice) {
+  const first = slice[0].cell.colorId;
+  if (!first || first === 'CURSED') return false;
+  return slice.every((item) => item.cell.colorId === first);
 }
 
 /**
@@ -153,6 +160,7 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
         word: chosenWord,
         orientation,
         usedWildcard: chosenSlice.some((item) => item.cell.letter === '*'),
+        sameColor: isSameColor(chosenSlice),
         cells: chosenSlice.map((item) => ({ r: item.r, c: item.c })),
         ...chosenInfo,
       });
@@ -195,7 +203,7 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
 /**
  * Detects maximal words reading left-to-right (horizontal) or top-to-bottom
  * (vertical) intersecting `activeCells`, computes stacked
- * Scrabble multipliers, and identifies 5+ letter blast tiles and 6+ letter perks.
+ * Scrabble multipliers, and identifies 4+ letter blast tiles.
  */
 export function evaluateBoard(grid, activeCells, dictSet, langPack, level, cascadeChain) {
   const activeRows = new Set();
@@ -269,12 +277,17 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
       extraMult *= MULT_CROSSWORD;
       badges.push(`COMBO x${MULT_CROSSWORD}`);
     }
+    if (m.sameColor) {
+      extraMult *= MULT_SAME_COLOR;
+      badges.push(`COLOR x${MULT_SAME_COLOR}`);
+    }
     if (chainMult > 1) {
       badges.push(`CHAIN x${chainMult}`);
     }
 
     const totalMult = +(
       (hasCrossword ? MULT_CROSSWORD : 1) *
+      (m.sameColor ? MULT_SAME_COLOR : 1) *
       chainMult
     ).toFixed(2);
     const finalScore = Math.round(m.baseScore * extraMult);
@@ -300,13 +313,10 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
       }
     }
 
-    // 4-letter perk: 4-way orthogonal blast; 5+ letter perk: 8-way (orthogonal + diagonal) blast
+    // 4+ letter perk: blast all 8 neighbors (orthogonal + diagonal)
     if (m.length >= 4) {
-      const isEightWay = m.length >= 5;
-      badges.push(isEightWay ? 'BLAST+!' : 'BLAST!');
-      const dirs = isEightWay
-        ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
-        : orthoDirs;
+      badges.push('BLAST!');
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
       for (const pos of m.cells) {
         for (const [dr, dc] of dirs) {
           const nr = pos.r + dr;

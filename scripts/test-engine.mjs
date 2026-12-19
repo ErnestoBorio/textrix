@@ -10,6 +10,7 @@ import {
   DANGER_DROP_EVERY_LETTERS,
   DANGER_ALERT_ROWS,
   SOFT_DROP_MAX_SPEED,
+  MULT_SAME_COLOR,
 } from '../src/config.js';
 import { LANGUAGES } from '../src/data/languages.js';
 import { loadDictionary } from '../src/engine/dictionary.js';
@@ -156,7 +157,7 @@ async function run() {
   }
   console.log('PASS: Tetris full-row clearing dropped');
 
-  // 4. Maximal word matching, color multiplier & scaled blast (3: none, 4: 4-way, 5+: 8-way)
+  // 4. Maximal word matching & blast (3: none, 4+: 8-way)
   {
     // 3-letter word: no blast
     let g = emptyGrid();
@@ -168,30 +169,39 @@ async function run() {
     assert.equal(res.matchedWords[0].word, 'CAT');
     assert.equal(res.blastSet.size, 0, '3-letter word does not blast neighbors');
 
-    // 4-letter word: 4-way orthogonal blast only (not diagonal corner!)
+    // 4-letter word: 8-way blast (orthogonal AND diagonal corners)
     g = emptyGrid();
     'FIST'.split('').forEach((ch, i) => { g[19][1 + i] = makeCell(ch, 'I'); });
-    g[18][2] = makeCell('Q', 'J'); // orthogonal neighbor -> blasted!
-    g[18][0] = makeCell('X', 'J'); // diagonal corner neighbor -> NOT blasted!
+    g[18][2] = makeCell('Q', 'J'); // orthogonal neighbor
+    g[18][0] = makeCell('X', 'J'); // diagonal corner neighbor
     res = evaluateBoard(g, new Set(['19,4']), en.words, LANGUAGES.en, 1, 1);
     assert.equal(res.matchedWords[0].word, 'FIST');
-    assert.ok(res.matchedWords[0].badges.includes('BLAST!'), '4-letter word triggers 4-way blast');
+    assert.ok(res.matchedWords[0].badges.includes('BLAST!'), '4-letter word blasts');
     assert.equal(res.blastSet.has('18,2'), true, '4-letter word blasts orthogonal neighbor');
-    assert.equal(res.blastSet.has('18,0'), false, '4-letter word does not blast diagonal corner');
-
-    // 5-letter word: 8-way blast (orthogonal AND diagonal corners!)
-    g = emptyGrid();
-    'START'.split('').forEach((ch, i) => { g[19][1 + i] = makeCell(ch, 'I'); });
-    g[18][2] = makeCell('Q', 'J'); // orthogonal neighbor -> blasted!
-    g[18][0] = makeCell('X', 'J'); // diagonal corner neighbor -> blasted!
-    res = evaluateBoard(g, new Set(['19,5']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(res.matchedWords.length, 1);
-    assert.equal(res.matchedWords[0].word, 'START');
-    assert.ok(res.matchedWords[0].badges.includes('BLAST+!'), '5-letter word triggers 8-way blast');
-    assert.equal(res.blastSet.has('18,2'), true, '5-letter word blasts orthogonal neighbor');
-    assert.equal(res.blastSet.has('18,0'), true, '5-letter word blasts diagonal corner neighbor');
+    assert.equal(res.blastSet.has('18,0'), true, '4-letter word blasts diagonal corner');
   }
-  console.log('PASS: Maximal word matching & 3/4/5+ scaled blast');
+  console.log('PASS: Maximal word matching & 4+ letter blast');
+
+  // 4b. Same-color word bonus
+  {
+    let g = emptyGrid();
+    'CAT'.split('').forEach((ch, i) => { g[19][1 + i] = makeCell(ch, 'T'); });
+    let res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, 1, 1);
+    const mono = res.matchedWords[0];
+    assert.equal(mono.sameColor, true);
+    assert.ok(mono.badges.includes(`COLOR x${MULT_SAME_COLOR}`));
+    assert.equal(mono.finalScore, mono.baseScore * MULT_SAME_COLOR);
+
+    g = emptyGrid();
+    g[19][1] = makeCell('C', 'T');
+    g[19][2] = makeCell('A', 'S');
+    g[19][3] = makeCell('T', 'T');
+    res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(res.matchedWords[0].sameColor, false);
+    assert.equal(res.matchedWords[0].finalScore, res.matchedWords[0].baseScore);
+  }
+  console.log('PASS: Same-color word bonus');
+
 
   // 5. Tie-break equal-length overlap by score
   {

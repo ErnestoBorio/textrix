@@ -322,7 +322,7 @@ export class Board {
       const pickIdx = next.cells.length > 1 ? (Math.random() < 0.5 ? 0 : 1) : 0;
       morphedCell = next.cells[pickIdx];
       morphedCell.letter = '*';
-      // Keep the block's specific color so * participates in color matches normally
+      // Keep the block's specific color so * counts toward same-color words
       if (!morphedCell.colorId || morphedCell.colorId === 'CURSED') {
         morphedCell.colorId = this.bag.drawColor();
       }

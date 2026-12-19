@@ -338,7 +338,7 @@ export class PieceBag {
 
   nextPiece(grid = null) {
     const topColor = this._drawColor();
-    const bottomColor = this._drawColor();
+    const bottomColor = topColor; // one color per piece, so colors can be planned from the queue
     const isCursed = this.pendingCursePieces > 0;
 
     let topLetter;

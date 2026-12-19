@@ -61,6 +61,7 @@ export const WORD_LENGTH_MULT = {
   9: 140,
 };
 
+export const MULT_SAME_COLOR = 2;           // Every letter of the word is the same block color
 export const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)
 export const WORDS_PER_LEVEL = 10;          // Words matched per level-up
 
