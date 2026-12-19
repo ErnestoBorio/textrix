@@ -7,12 +7,13 @@ import {
   ARR_INTERVAL,
   STORAGE_KEY,
 } from './config.js';
-import { LANGUAGES, ENABLED_LANGUAGES } from './data/languages.js';
+import { LANGUAGES, LANGUAGE_ORDER, ENABLED_LANGUAGES } from './data/languages.js';
 import { loadDictionary } from './engine/dictionary.js';
 import { Board } from './engine/board.js';
 import { VersusManager } from './engine/versus.js';
 import { Renderer } from './render/renderer.js';
 import { RetroAudio } from './audio/synth.js';
+import { TouchControls } from './input/touch.js';
 // #if DEBUG
 import { DebugPanel } from './debug/panel.js';
 // #endif
@@ -139,6 +140,7 @@ class TextrixApp {
     this.rafId = null;
 
     this._bindEvents();
+    this.touch = new TouchControls(this.canvas, this);
     this._resizeCanvas();
 
     // Warm up default English dictionary quietly in background
@@ -158,15 +160,22 @@ class TextrixApp {
     const lw = is2P ? CANVAS_2P_W : CANVAS_1P_W;
     const lh = is2P ? CANVAS_2P_H : CANVAS_1P_H;
 
-    let padX = 24;
-    const padY = 24;
+    // Page padding plus the stage frame's padding and border
+    let padX = 44;
+    const padY = 44;
 // #if DEBUG
     padX += this.debugPanel ? this.debugPanel.getReservedWidth() : 0;
 // #endif
-    const availW = Math.max(lw, window.innerWidth - padX);
-    const availH = Math.max(lh, window.innerHeight - padY);
+    // On phones innerWidth grows with overflowing content; the visual viewport doesn't
+    const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || Infinity, window.visualViewport?.width || Infinity);
+    const vh = Math.min(window.innerHeight, window.visualViewport?.height || Infinity);
+    const availW = vw - padX;
+    const availH = vh - padY;
 
-    const scale = Math.max(1, Math.floor(Math.min(availW / lw, availH / lh)));
+    // Whole-number scaling keeps pixels crisp; on small screens (phones) where
+    // even 2x doesn't fit, scale to fill the space instead.
+    const fit = Math.min(availW / lw, availH / lh);
+    const scale = fit >= 2 ? Math.floor(fit) : Math.max(0.5, fit);
     this.canvas.style.width = `${lw * scale}px`;
     this.canvas.style.height = `${lh * scale}px`;
   }
@@ -395,6 +404,41 @@ class TextrixApp {
       this._selectMenuValue(2, values[next]);
     } else if (index === 3) {
       this._selectMenuValue(3, 'start');
+    }
+  }
+
+  // Touch: tap on a menu option picks it; a tap anywhere else starts the game.
+  handleMenuTap(x, y) {
+    if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
+      this.audio.playMenuMusic();
+    }
+    // Same layout as Renderer's menu: 3 rows of pills at x=56..268, y=64+r*24, 17px tall
+    const rowValues = [[1, 2], LANGUAGE_ORDER, [true, false]];
+    for (let r = 0; r < rowValues.length; r++) {
+      const py = 64 + r * 24;
+      if (y < py || y >= py + 17 || x < 56 || x >= 268) continue;
+      const values = rowValues[r];
+      const gap = values.length > 2 ? 4 : 12;
+      const pillW = Math.floor((212 - gap * (values.length - 1)) / values.length);
+      const idx = Math.floor((x - 56) / (pillW + gap));
+      if (idx < 0 || idx >= values.length || x - 56 - idx * (pillW + gap) >= pillW) return;
+      if (r === 1 && !ENABLED_LANGUAGES.includes(values[idx])) return;
+      this.menuState.cursor = r;
+      this._selectMenuValue(r, values[idx]);
+      return;
+    }
+    this.audio.playSfx('menuSelect');
+    this._startGame(true);
+  }
+
+  // Touch: after a round, play again or go back to the menu.
+  handleRoundEndAction(action) {
+    if (!this._isRoundEnded()) return;
+    if (action === 'menu') {
+      this._returnToMenu();
+    } else {
+      this.audio.playSfx('menuSelect');
+      this._startGame(false);
     }
   }
 
@@ -673,6 +717,7 @@ class TextrixApp {
     }
 
     let maxSpeed = 15;
+    this.touch.update();
     for (let i = 0; i < this.boards.length; i++) {
       this.inputs[i].update(dt, this.boards[i]);
       this.boards[i].update(dt);
