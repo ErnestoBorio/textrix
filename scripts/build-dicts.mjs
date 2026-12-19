@@ -26,13 +26,18 @@ const LANGUAGE_RULES = {
     sourceFile: 'en_enable1.txt',
     freqFile: 'en_freq_50k.txt',
     format: 'lines',
-    minFreq3: 10000,
+    minFreq3: 3000,
     minFreq4Plus: 1000,
     allowlist: ['JAM', 'ZEN', 'OWL', 'FOX', 'GEM', 'OAK', 'INK', 'YAP', 'ZAP', 'JAW', 'WAX', 'VEX', 'HEX'],
     denylist: [
       // Slurs
       'NIGGA', 'NIGGAS', 'NIGGER', 'NIGGERS', 'FAG', 'FAGS', 'FAGGOT', 'FAGGOTS', 'DYKE', 'DYKES',
       'RETARD', 'RETARDS', 'SPIC', 'SPICS', 'KIKE', 'CHINK', 'TRANNY',
+      // Names, abbreviations and interjections that clear the 3-letter cutoff
+      'MEL', 'SIS', 'REX', 'DEL', 'HON', 'WHA', 'PAM', 'CAM', 'TAE', 'LAS', 'KAY', 'ANA',
+      'LIN', 'DEE', 'RAJ', 'LEX', 'SAL', 'NAM', 'MON', 'HAH', 'YAH', 'TIL', 'UMM', 'MED',
+      'AVA', 'KAT', 'DEB', 'JUN', 'NAN', 'LAM', 'MAE', 'DOM', 'GOA', 'GUV', 'TIS', 'BAM',
+      'AIN', 'BEN', 'BOB', 'COS', 'HEH', 'JIN', 'JOE', 'KEN', 'LEE', 'TED',
       'AAH', 'DAH', 'HES', 'MAG', 'SOX', 'ROM', 'TUT', 'RAH', 'BIZ', 'PIC', 'SUP', 'GEN', 'TOD'],
     transform(raw) {
       const w = raw.trim().toLowerCase();

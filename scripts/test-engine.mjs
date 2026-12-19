@@ -38,6 +38,7 @@ async function run() {
   assert.equal(en.words.has('TAU'), false, 'Rare 3-letter word excluded (EN)');
   assert.equal(en.words.has('KECK'), false, 'Rare word excluded (EN)');
   assert.equal(en.words.has('CAT'), true);
+  for (const w of ['LIT', 'AID', 'NET', 'BEE', 'ZOO', 'JAR']) assert.equal(en.words.has(w), true, `Common 3-letter word ${w} included`);
   assert.equal(en.words.has('SPICS'), false, 'Slurs excluded (EN)');
   assert.ok(pt.words.size > 20000, 'PT dict loaded');
   assert.ok(fr.words.size > 20000, 'FR dict loaded');
