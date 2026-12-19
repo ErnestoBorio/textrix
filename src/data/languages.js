@@ -145,3 +145,6 @@ export const LANGUAGES = {
 };
 
 export const LANGUAGE_ORDER = Object.keys(LANGUAGES);
+
+// Languages that can be picked in the menu; the rest show greyed out.
+export const ENABLED_LANGUAGES = ['en', 'es'];

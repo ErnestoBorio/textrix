@@ -32,8 +32,12 @@ async function run() {
   const es = await loadDictionary('es');
   const pt = await loadDictionary('pt');
   const fr = await loadDictionary('fr');
-  assert.ok(en.words.size > 20000, 'EN dict loaded');
-  assert.ok(es.words.size > 20000, 'ES dict loaded');
+  assert.ok(en.words.size > 10000 && en.words.size < 15000, 'EN dict loaded (common words only)');
+  assert.ok(es.words.size > 10000 && es.words.size < 15000, 'ES dict loaded (common words only)');
+  assert.equal(en.words.has('TAU'), false, 'Rare 3-letter word excluded (EN)');
+  assert.equal(en.words.has('KECK'), false, 'Rare word excluded (EN)');
+  assert.equal(en.words.has('CAT'), true);
+  assert.equal(en.words.has('SPICS'), false, 'Slurs excluded (EN)');
   assert.ok(pt.words.size > 20000, 'PT dict loaded');
   assert.ok(fr.words.size > 20000, 'FR dict loaded');
   assert.equal(en.words.has('START'), true);
@@ -206,23 +210,23 @@ async function run() {
   // 5. Tie-break equal-length overlap by score
   {
     const g = emptyGrid();
-    g[19][0] = makeCell('J', 'I');
+    g[19][0] = makeCell('W', 'I');
     g[19][1] = makeCell('A', 'T');
     g[19][2] = makeCell('R', 'S');
     g[19][3] = makeCell('E', 'Z');
     const res = evaluateBoard(g, new Set(['19,1', '19,2']), en.words, LANGUAGES.en, 1, 1);
     assert.equal(res.matchedWords.length, 1);
-    assert.equal(res.matchedWords[0].word, 'JAR', 'JAR beats ARE on equal max length');
+    assert.equal(res.matchedWords[0].word, 'WAR', 'WAR beats ARE on equal max length');
   }
   console.log('PASS: Tie-break equal-length overlap by score');
 
   // 6. Crossword (H + V) + Wildcard (*) + Cascade gravity chain
   {
     const g = emptyGrid();
-    g[19][0] = makeCell('C', 'O');
+    g[19][0] = makeCell('B', 'O');
     g[19][1] = makeCell('A', 'O');
     g[19][2] = makeCell('T', 'O');
-    g[17][0] = makeCell('A', 'O');
+    g[17][0] = makeCell('J', 'O');
     g[18][0] = makeCell('*', 'O', 'wildcard');
     const res = evaluateBoard(g, new Set(['19,0']), en.words, LANGUAGES.en, 1, 1);
     assert.equal(res.matchedWords.length, 2, 'Both H and V words detected');

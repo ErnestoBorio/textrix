@@ -26,10 +26,14 @@ const LANGUAGE_RULES = {
     sourceFile: 'en_enable1.txt',
     freqFile: 'en_freq_50k.txt',
     format: 'lines',
-    minFreq3: 900,
-    minFreq4Plus: 100,
-    allowlist: ['ZEN', 'OWL', 'FOX', 'GEM', 'OAK', 'INK', 'YAP', 'ZAP', 'JAW', 'WAX', 'VEX', 'HEX'],
-    denylist: ['AAH', 'DAH', 'HES', 'MAG', 'SOX', 'ROM', 'TUT', 'RAH', 'BIZ', 'PIC', 'SUP', 'GEN', 'TOD'],
+    minFreq3: 10000,
+    minFreq4Plus: 1000,
+    allowlist: ['JAM', 'ZEN', 'OWL', 'FOX', 'GEM', 'OAK', 'INK', 'YAP', 'ZAP', 'JAW', 'WAX', 'VEX', 'HEX'],
+    denylist: [
+      // Slurs
+      'NIGGA', 'NIGGAS', 'NIGGER', 'NIGGERS', 'FAG', 'FAGS', 'FAGGOT', 'FAGGOTS', 'DYKE', 'DYKES',
+      'RETARD', 'RETARDS', 'SPIC', 'SPICS', 'KIKE', 'CHINK', 'TRANNY',
+      'AAH', 'DAH', 'HES', 'MAG', 'SOX', 'ROM', 'TUT', 'RAH', 'BIZ', 'PIC', 'SUP', 'GEN', 'TOD'],
     transform(raw) {
       const w = raw.trim().toLowerCase();
       if (!/^[a-z]+$/.test(w)) return null;
@@ -41,7 +45,7 @@ const LANGUAGE_RULES = {
     freqFile: 'es_freq_50k.txt',
     format: 'json',
     minFreq3: 1200,
-    minFreq4Plus: 100,
+    minFreq4Plus: 1000,
     // Common real Spanish 3-letter words that occur less often in European subtitles
     allowlist: ['AJI', 'TEZ', 'HOZ', 'ODA', 'OCA', 'OSA', 'PUS', 'TES', 'RES', 'VID', 'COL', 'CAL', 'UVA', 'AJO', 'ARO'],
     // English/name/onomatopoeia leaks that appear in Spanish subtitles and happen to exist in RAE
@@ -51,6 +55,8 @@ const LANGUAGE_RULES = {
       'LEN', 'NON', 'RAE', 'CEO', 'CIA', 'BUM', 'PUM', 'HUM', 'FEZ', 'VIP',
       'SET', 'TOP', 'POP', 'JET', 'FAN', 'GIN', 'AJA', 'BAH', 'TIC', 'ARE',
       'POS', 'OID', 'FIO', 'UNI', 'PRO',
+      // Slurs
+      'MARICA', 'MARICAS', 'MARICON', 'SUDACA', 'SUDACAS',
     ],
     transform(raw) {
       let w = raw.trim().toLowerCase();

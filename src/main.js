@@ -7,7 +7,7 @@ import {
   ARR_INTERVAL,
   STORAGE_KEY,
 } from './config.js';
-import { LANGUAGES, LANGUAGE_ORDER } from './data/languages.js';
+import { LANGUAGES, ENABLED_LANGUAGES } from './data/languages.js';
 import { loadDictionary } from './engine/dictionary.js';
 import { Board } from './engine/board.js';
 import { VersusManager } from './engine/versus.js';
@@ -382,11 +382,12 @@ class TextrixApp {
       const next = wrap ? (cur + dir + values.length) % values.length : Math.max(0, Math.min(values.length - 1, cur + dir));
       this._selectMenuValue(0, values[next]);
     } else if (index === 1) {
-      const cur = LANGUAGE_ORDER.indexOf(m.lang);
+      const langs = ENABLED_LANGUAGES;
+      const cur = Math.max(0, langs.indexOf(m.lang));
       const next = wrap
-        ? (cur + dir + LANGUAGE_ORDER.length) % LANGUAGE_ORDER.length
-        : Math.max(0, Math.min(LANGUAGE_ORDER.length - 1, cur + dir));
-      this._selectMenuValue(1, LANGUAGE_ORDER[next]);
+        ? (cur + dir + langs.length) % langs.length
+        : Math.max(0, Math.min(langs.length - 1, cur + dir));
+      this._selectMenuValue(1, langs[next]);
     } else if (index === 2) {
       const values = [true, false];
       const cur = values.indexOf(m.music);
