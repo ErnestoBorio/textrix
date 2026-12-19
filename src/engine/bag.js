@@ -336,37 +336,9 @@ export class PieceBag {
     return [fallback[0], fallback[1]];
   }
 
-  /**
-   * Subtle quest-aware assist when a 5-piece quest is active so the player gets
-   * natural opportunities in the queue without scripting the board.
-   */
-  _pickQuestAssistPair(activeQuest) {
-    if (!activeQuest) return null;
-    if (activeQuest.id === 'use_letter' && activeQuest.targetLetter && Math.random() < 0.38) {
-      const other = this._drawBalancedLetter();
-      return Math.random() < 0.5
-        ? [activeQuest.targetLetter, other]
-        : [other, activeQuest.targetLetter];
-    }
-    if (activeQuest.kind === 'theme' && activeQuest.themeShortWords && activeQuest.themeShortWords.length > 0 && Math.random() < 0.36) {
-      const word = activeQuest.themeShortWords[Math.floor(Math.random() * activeQuest.themeShortWords.length)];
-      const start = word.length <= 3
-        ? (Math.random() < 0.5 ? 0 : 1)
-        : (Math.random() < 0.5 ? 0 : 2);
-      const a = word[start];
-      const b = word[start + 1];
-      if (a && b) {
-        return Math.random() < 0.5 ? [a, b] : [b, a];
-      }
-    }
-    return null;
-  }
-
-  nextPiece(grid = null, activeQuest = null) {
+  nextPiece(grid = null) {
     const topColor = this._drawColor();
-    const bottomColor = activeQuest && activeQuest.id === 'same_color' && Math.random() < 0.38
-      ? topColor
-      : this._drawColor();
+    const bottomColor = this._drawColor();
     const isCursed = this.pendingCursePieces > 0;
 
     let topLetter;
@@ -376,8 +348,8 @@ export class PieceBag {
       topLetter = this.drawRareLetter();
       bottomLetter = this.drawRareLetter();
     } else {
-      let pair = this._pickQuestAssistPair(activeQuest);
-      if (!pair && grid && Math.random() < FINISHER_BIAS_CHANCE) {
+      let pair = null;
+      if (grid && Math.random() < FINISHER_BIAS_CHANCE) {
         pair = this._pickBoardFinisherPair(grid);
       }
       if (!pair && Math.random() < BIGRAM_PAIR_CHANCE) {

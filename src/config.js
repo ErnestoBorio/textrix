@@ -66,9 +66,5 @@ export const TRIPLE_MATCH_FACTOR = 6;       // Base score factor for 3 identical
 export const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)
 export const WORDS_PER_LEVEL = 10;          // Words matched per level-up
 
-// Optional arcade bonus quests (5 dropped pieces each)
-export const QUEST_DURATION_PIECES = 5;     // Each quest lasts 5 dropped pieces
-export const QUEST_FIRST_AFTER_PIECES = 3;  // Pieces dropped before the first quest appears
-export const QUEST_COOLDOWN_PIECES = 4;     // Breather pieces between quests
 
 export const STORAGE_KEY = 'textrix_highscores_v1';

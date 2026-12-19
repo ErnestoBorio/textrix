@@ -849,18 +849,6 @@ export class RetroAudio {
       case 'levelup':
         [523, 659, 784, 1046].forEach((f, i) => this._tone(f, 'triangle', 0.12, 0.26, i * 0.07));
         break;
-      case 'questStart':
-        // Crisp 2-note arcade alert chime when a new 5-piece quest arrives
-        this._tone(659, 'triangle', 0.07, 0.16, 0, null, true);
-        this._tone(988, 'triangle', 0.10, 0.18, 0.065, null, true);
-        break;
-      case 'quest':
-        // Bright triumphant major-9th arcade fanfare on quest completion
-        [523, 659, 784, 988, 1175].forEach((f, i) => {
-          this._tone(f, 'square', i === 4 ? 0.22 : 0.09, 0.17, i * 0.055, null, true);
-          this._tone(f * 0.5, 'triangle', i === 4 ? 0.24 : 0.09, 0.16, i * 0.055, null, true);
-        });
-        break;
       case 'gameover':
         [392, 349, 311, 261, 196].forEach((f, i) => {
           const isLast = i === 4;

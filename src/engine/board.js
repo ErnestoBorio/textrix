@@ -32,12 +32,9 @@ import {
   WORDS_PER_LEVEL,
   MIN_WORD_LEN,
   MAX_WORD_LEN,
-  QUEST_FIRST_AFTER_PIECES,
-  QUEST_COOLDOWN_PIECES,
 } from '../config.js';
 import { PieceBag } from './bag.js';
 import { evaluateBoard } from './wordMatcher.js';
-import { createRandomQuest, checkQuestMatch } from './quests.js';
 
 // 4-way 90-degree clockwise orientations for the 2-block piece (cells[0] = A, cells[1] = B)
 const PIECE_2_ROTATIONS = [
@@ -126,30 +123,14 @@ export class Board {
     this.playTime = 0; // active gameplay seconds (used for progressive speed ramp)
     this.pendingEndOfTurnLock = false; // set when a piece locks; end-of-turn work runs after clears & cascades
 
-    // 5-piece arcade bonus quests (1P local, or delegated to VersusManager in 2P)
-    this.questsEnabled = this.callbacks.questsEnabled !== false;
-    this.externalQuest = Boolean(this.callbacks.externalQuest);
-    this.activeQuest = null;
-    this.questCooldown = QUEST_FIRST_AFTER_PIECES;
-    this.lastQuestId = null;
-
     this._populateStartingRows(START_MAX_HEIGHT);
     this._fillNextQueue();
     this._spawnPiece(false);
   }
 
-  _getActiveQuest() {
-    if (!this.questsEnabled) return null;
-    if (this.externalQuest && this.callbacks.getSharedQuest) {
-      return this.callbacks.getSharedQuest();
-    }
-    return this.activeQuest;
-  }
-
   _fillNextQueue() {
-    const q = this._getActiveQuest();
     while (this.nextQueue.length < NEXT_QUEUE_SIZE) {
-      this.nextQueue.push(this.bag.nextPiece(this.grid, q));
+      this.nextQueue.push(this.bag.nextPiece(this.grid));
     }
   }
 
@@ -574,7 +555,7 @@ export class Board {
 
   /**
    * Runs once after a piece lock finishes any word clears & cascades:
-   * Lowers the danger bar as letters fall and advances the bonus quest countdown.
+   * Lowers the danger bar as letters fall.
    * Completing a full row without words is completely neutral (it does not clear).
    */
   _applyEndOfTurnPenalties() {
@@ -590,26 +571,6 @@ export class Board {
       this.dangerRow = targetDangerRow;
       this.shakeTimer = Math.max(this.shakeTimer, 0.16);
       this._emitSfx('garbage');
-    }
-
-    // Advance 5-piece bonus quest countdown / spawn cooldown (once per dropped piece)
-    if (this.questsEnabled) {
-      if (this.externalQuest) {
-        if (this.callbacks.onTurnEnd) this.callbacks.onTurnEnd(this.playerIndex);
-      } else if (this.activeQuest) {
-        this.activeQuest.piecesLeft--;
-        if (this.activeQuest.piecesLeft <= 0) {
-          this.activeQuest = null;
-          this.questCooldown = QUEST_COOLDOWN_PIECES;
-        }
-      } else {
-        this.questCooldown--;
-        if (this.questCooldown <= 0) {
-          this.activeQuest = createRandomQuest(this.langPack, this.dictSet, this.grid, this.lastQuestId);
-          this.lastQuestId = this.activeQuest.id;
-          this._emitSfx('questStart');
-        }
-      }
     }
   }
 
@@ -691,29 +652,6 @@ export class Board {
 
     if (leveledUp) {
       this._addPopup(`LEVEL ${this.level}!`, '', anchorX, anchorY, '#ffe066');
-    }
-
-    // Check active 5-piece bonus quest completion!
-    const currentQuest = this._getActiveQuest();
-    if (currentQuest) {
-      const qMatch = checkQuestMatch(currentQuest, result, this.cascadeChain);
-      if (qMatch) {
-        const questBonus = Math.round(qMatch.finalScore * (currentQuest.bonusMult - 1));
-        this.score += questBonus;
-        this._emitSfx('quest');
-        this._addPopup(`QUEST x${currentQuest.bonusMult}!`, `+${questBonus}`, anchorX, anchorY, '#ffd000');
-        for (const pos of qMatch.cells) {
-          this._spawnSparks((pos.c + 0.5) * TILE, (pos.r + 0.5) * TILE, '#ffd000', 5);
-        }
-        if (this.externalQuest) {
-          if (this.callbacks.onQuestComplete) {
-            this.callbacks.onQuestComplete(this.playerIndex, currentQuest);
-          }
-        } else {
-          this.activeQuest = null;
-          this.questCooldown = QUEST_COOLDOWN_PIECES;
-        }
-      }
     }
 
     this._emitSfx('word', {
@@ -858,9 +796,6 @@ export class Board {
 
   update(dt) {
     this.boardTime += dt;
-    if (this.activeQuest) {
-      this.activeQuest.age += dt;
-    }
     if (this.incomingCurseNotice > 0) {
       this.incomingCurseNotice = Math.max(0, this.incomingCurseNotice - dt);
     }

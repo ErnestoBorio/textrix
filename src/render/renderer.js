@@ -606,8 +606,8 @@ export class Renderer {
       }
     }
 
-    // Menu box: 3 option lines + centered TUTORIAL button (x=36..284, y=56..161)
-    this._drawPanel(36, 56, 248, 105, '#3b4e82', 'rgba(10, 14, 26, 0.92)');
+    // Menu box: 3 option lines (x=36..284, y=56..137)
+    this._drawPanel(36, 56, 248, 81, '#3b4e82', 'rgba(10, 14, 26, 0.92)');
 
     const optionRows = [
       {
@@ -717,34 +717,6 @@ export class Renderer {
       }
     }
 
-    // Row 4 inside the same frame: centered TUTORIAL button (focusable via cursor === 3)
-    const tutFocused = menuState.cursor === 3;
-    const tutY = 64 + 3 * 24; // 136
-    const tutH = 17;
-    const tutW = 112;
-    const tutX = Math.floor((CANVAS_1P_W - tutW) / 2);
-    if (tutFocused) {
-      ctx.fillStyle = 'rgba(30, 44, 82, 0.65)';
-      ctx.fillRect(40, tutY - 2, 240, tutH + 4);
-      drawText(ctx, '→', 43, tutY + 5, '#5ce1f6', 'left', '#000000');
-    }
-    ctx.fillStyle = tutFocused ? '#24528a' : '#1b355c';
-    ctx.fillRect(tutX, tutY, tutW, tutH);
-    ctx.fillStyle = tutFocused ? '#5ce1f6' : '#4a70a8';
-    ctx.fillRect(tutX, tutY, tutW, 1);
-    ctx.fillRect(tutX, tutY + tutH - 1, tutW, 1);
-    ctx.fillRect(tutX, tutY, 1, tutH);
-    ctx.fillRect(tutX + tutW - 1, tutY, 1, tutH);
-    drawText(
-      ctx,
-      'TUTORIAL',
-      CANVAS_1P_W / 2,
-      tutY + 5,
-      tutFocused ? '#ffe066' : '#ffffff',
-      'center',
-      '#000000'
-    );
-
     // Subtle start prompt below the menu frame
     const blink = Math.floor(this.time * 2.4) % 2 === 0;
     const startLabel = menuState.loading ? 'LOADING DICT...' : 'PRESS ENTER TO START';
@@ -801,8 +773,6 @@ export class Renderer {
     drawText(ctx, 'CHAIN', lx + 6, 75, '#8fa6db');
     drawText(ctx, `x${Math.max(1, board.maxChain)}`, lx + 82, 75, '#ffe066', 'right', '#000000');
 
-    // 5-piece Bonus Quest card (y: 91..139)
-    this._drawQuestCard1P(board.activeQuest, lx + 3, 91, 82, 48);
 
     // Compact controls reminder
     ctx.fillStyle = '#253154';
@@ -923,32 +893,16 @@ export class Renderer {
     ctx.fillStyle = '#253154';
     ctx.fillRect(hudX + 5, 149, hudW - 10, 1);
 
-    // Shared 2P Race Quest banner when active, above recent words
-    if (versus.sharedQuest) {
-      this._drawQuestStrip2P(versus.sharedQuest, hudX + 4, 152, hudW - 8, 15);
-      drawText(ctx, '1UP WORDS', hudX + 6, 170, '#5ce1f6');
-      drawText(ctx, '2UP WORDS', hudX + hudW - 6, 170, '#a8ff78', 'right');
-      for (let i = 0; i < 2; i++) {
-        const y = 179 + i * 7;
-        if (boards[0].recentWords[i]) {
-          drawText(ctx, boards[0].recentWords[i].word.slice(0, 9), hudX + 6, y, i === 0 ? '#ffe066' : '#d2dcf5');
-        }
-        if (boards[1].recentWords[i]) {
-          drawText(ctx, boards[1].recentWords[i].word.slice(0, 9), hudX + hudW - 6, y, i === 0 ? '#ffe066' : '#d2dcf5', 'right');
-        }
+    // Recent words side-by-side
+    drawText(ctx, '1UP WORDS', hudX + 6, 153, '#5ce1f6');
+    drawText(ctx, '2UP WORDS', hudX + hudW - 6, 153, '#a8ff78', 'right');
+    for (let i = 0; i < 3; i++) {
+      const y = 163 + i * 10;
+      if (boards[0].recentWords[i]) {
+        drawText(ctx, boards[0].recentWords[i].word.slice(0, 9), hudX + 6, y, i === 0 ? '#ffe066' : '#d2dcf5');
       }
-    } else {
-      // Recent words side-by-side
-      drawText(ctx, '1UP WORDS', hudX + 6, 153, '#5ce1f6');
-      drawText(ctx, '2UP WORDS', hudX + hudW - 6, 153, '#a8ff78', 'right');
-      for (let i = 0; i < 3; i++) {
-        const y = 163 + i * 10;
-        if (boards[0].recentWords[i]) {
-          drawText(ctx, boards[0].recentWords[i].word.slice(0, 9), hudX + 6, y, i === 0 ? '#ffe066' : '#d2dcf5');
-        }
-        if (boards[1].recentWords[i]) {
-          drawText(ctx, boards[1].recentWords[i].word.slice(0, 9), hudX + hudW - 6, y, i === 0 ? '#ffe066' : '#d2dcf5', 'right');
-        }
+      if (boards[1].recentWords[i]) {
+        drawText(ctx, boards[1].recentWords[i].word.slice(0, 9), hudX + hudW - 6, y, i === 0 ? '#ffe066' : '#d2dcf5', 'right');
       }
     }
 
@@ -977,100 +931,6 @@ export class Renderer {
     }
   }
 
-  _drawQuestCard1P(quest, x, y, w, h) {
-    const ctx = this.ctx;
-    if (!quest) {
-      ctx.fillStyle = '#0d1324';
-      ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#1f2b4a';
-      ctx.fillRect(x, y, w, 1);
-      ctx.fillRect(x, y + h - 1, w, 1);
-      ctx.fillRect(x, y, 1, h);
-      ctx.fillRect(x + w - 1, y, 1, h);
-      drawText(ctx, 'QUEST', x + Math.floor(w / 2), y + 13, '#3b4d78', 'center');
-      drawText(ctx, '---', x + Math.floor(w / 2), y + 27, '#2a3759', 'center');
-      return;
-    }
-
-    const introFlash = quest.age < 0.45 && Math.floor(quest.age * 16) % 2 === 0;
-    const urgent = quest.piecesLeft <= 1;
-    const pulse = Math.floor(this.time * 4) % 2 === 0;
-    const borderCol = introFlash
-      ? '#ffffff'
-      : urgent
-        ? (pulse ? '#ff5c6c' : '#a82638')
-        : (pulse ? '#ffe066' : '#b8942e');
-
-    ctx.fillStyle = introFlash ? '#273866' : '#111b36';
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = borderCol;
-    ctx.fillRect(x, y, w, 1);
-    ctx.fillRect(x, y + h - 1, w, 1);
-    ctx.fillRect(x, y, 1, h);
-    ctx.fillRect(x + w - 1, y, 1, h);
-
-    const cx = x + Math.floor(w / 2);
-    drawText(ctx, `QUEST x${quest.bonusMult}`, cx, y + 6, '#ffe066', 'center', '#000000');
-    drawText(ctx, quest.label, cx, y + 19, '#5ce1f6', 'center', '#000000');
-
-    // 5-piece countdown pips
-    const total = quest.totalPieces || 5;
-    const pipW = 10;
-    const pipH = 6;
-    const pipGap = 3;
-    const rowW = total * pipW + (total - 1) * pipGap;
-    const px0 = x + Math.floor((w - rowW) / 2);
-    const py = y + 34;
-    for (let i = 0; i < total; i++) {
-      const filled = i < quest.piecesLeft;
-      const px = px0 + i * (pipW + pipGap);
-      ctx.fillStyle = filled ? (urgent ? '#ff5c6c' : '#ffd000') : '#1c2642';
-      ctx.fillRect(px, py, pipW, pipH);
-      if (filled) {
-        ctx.fillStyle = urgent ? '#ff9aa4' : '#fff2a6';
-        ctx.fillRect(px, py, pipW - 1, 1);
-        ctx.fillRect(px, py, 1, pipH - 1);
-      }
-    }
-  }
-
-  _drawQuestStrip2P(quest, x, y, w, h) {
-    const ctx = this.ctx;
-    const introFlash = quest.age < 0.45 && Math.floor(quest.age * 16) % 2 === 0;
-    const urgent = quest.piecesLeft <= 1;
-    const pulse = Math.floor(this.time * 4) % 2 === 0;
-    const borderCol = introFlash
-      ? '#ffffff'
-      : urgent
-        ? (pulse ? '#ff5c6c' : '#a82638')
-        : (pulse ? '#ffe066' : '#b8942e');
-
-    ctx.fillStyle = introFlash ? '#273866' : '#111b36';
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = borderCol;
-    ctx.fillRect(x, y, w, 1);
-    ctx.fillRect(x, y + h - 1, w, 1);
-    ctx.fillRect(x, y, 1, h);
-    ctx.fillRect(x + w - 1, y, 1, h);
-
-    drawText(ctx, `${quest.label} x${quest.bonusMult}`, x + 4, y + 4, '#ffe066', 'left', '#000000');
-
-    // 5 compact pips on right side
-    const total = quest.totalPieces || 5;
-    const pipW = 5;
-    const pipH = 5;
-    const pipGap = 2;
-    const rowW = total * pipW + (total - 1) * pipGap;
-    const px0 = x + w - 4 - rowW;
-    const py = y + 5;
-    for (let i = 0; i < total; i++) {
-      const filled = i < quest.piecesLeft;
-      const px = px0 + i * (pipW + pipGap);
-      ctx.fillStyle = filled ? (urgent ? '#ff5c6c' : '#ffd000') : '#1c2642';
-      ctx.fillRect(px, py, pipW, pipH);
-    }
-  }
-
   _drawOverlay(w, h, title, line1, line2) {
     const ctx = this.ctx;
     ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
@@ -1088,186 +948,5 @@ export class Renderer {
     if (line2) {
       drawText(ctx, line2, w / 2, by + 46, '#a8ff78', 'center', '#000000');
     }
-  }
-
-  /**
-   * Renders the 11-step spotlight tutorial: live staged 1P screen, dimmed backdrop
-   * with bright spotlight cutouts, and a retro comic speech balloon with directional pointer.
-   */
-  renderTutorial(dt, tutorial, meta) {
-    this.render1P(dt, tutorial.board, meta);
-    const ctx = this.ctx;
-    const step = tutorial.currentStep;
-
-    // 1. Dim everything outside the spotlight rect(s) using even-odd fill
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, CANVAS_1P_W, CANVAS_1P_H);
-    for (const sp of step.spotlights) {
-      ctx.rect(sp.x, sp.y, sp.w, sp.h);
-    }
-    ctx.fillStyle = 'rgba(4, 7, 15, 0.78)';
-    ctx.fill('evenodd');
-    ctx.restore();
-
-    // 2. Crisp pulsing arcade highlight border around each spotlight area
-    const pulse = 0.5 + 0.5 * Math.sin(this.time * 5.2);
-    const rimColor = pulse > 0.5 ? '#ffe066' : '#5ce1f6';
-    for (const sp of step.spotlights) {
-      ctx.strokeStyle = '#000000';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(sp.x - 1.5, sp.y - 1.5, sp.w + 3, sp.h + 3);
-      ctx.strokeStyle = rimColor;
-      ctx.strokeRect(sp.x - 0.5, sp.y - 0.5, sp.w + 1, sp.h + 1);
-    }
-
-    // 3. Comic speech balloon with directional pointer tail
-    this._drawComicBalloon(step, tutorial.stepIndex, tutorial.totalSteps);
-  }
-
-  _drawComicBalloon(step, stepIndex, totalSteps) {
-    const ctx = this.ctx;
-    const b = step.balloon;
-    const bx = b.x;
-    const by = b.y;
-    const bw = b.w;
-    const bodyH = step.lines.length * 10;
-    const bh = 7 + 10 + 6 + bodyH + 10 + 8 + 6; // header + divider + body + divider + footer
-
-    // Compute comic pointer triangle vertices anchored to the balloon's inner edge
-    // plus an inward join collar so the white areas merge with zero seam line.
-    const tailHalf = 6;
-    let p1x;
-    let p1y;
-    let p2x;
-    let p2y;
-    let j1x;
-    let j1y;
-    let j2x;
-    let j2y;
-    let tipX = b.tx;
-    let tipY = b.ty;
-
-    if (b.dir === 'up') {
-      const baseCx = Math.max(bx + 14, Math.min(bx + bw - 14, tipX));
-      p1x = baseCx - tailHalf;
-      p1y = by + 2;
-      p2x = baseCx + tailHalf;
-      p2y = by + 2;
-      j1x = p1x;
-      j1y = by + 4;
-      j2x = p2x;
-      j2y = by + 4;
-      tipY = Math.min(by - 8, tipY + 2);
-    } else if (b.dir === 'down') {
-      const baseCx = Math.max(bx + 14, Math.min(bx + bw - 14, tipX));
-      p1x = baseCx - tailHalf;
-      p1y = by + bh - 2;
-      p2x = baseCx + tailHalf;
-      p2y = by + bh - 2;
-      j1x = p1x;
-      j1y = by + bh - 4;
-      j2x = p2x;
-      j2y = by + bh - 4;
-      tipY = Math.max(by + bh + 8, tipY - 2);
-    } else if (b.dir === 'right') {
-      const baseCy = Math.max(by + 14, Math.min(by + bh - 14, tipY));
-      p1x = bx + bw - 2;
-      p1y = baseCy - tailHalf;
-      p2x = bx + bw - 2;
-      p2y = baseCy + tailHalf;
-      j1x = bx + bw - 4;
-      j1y = p1y;
-      j2x = bx + bw - 4;
-      j2y = p2y;
-      tipX = Math.max(bx + bw + 8, tipX - 2);
-    } else {
-      const baseCy = Math.max(by + 14, Math.min(by + bh - 14, tipY));
-      p1x = bx + 2;
-      p1y = baseCy - tailHalf;
-      p2x = bx + 2;
-      p2y = baseCy + tailHalf;
-      j1x = bx + 4;
-      j1y = p1y;
-      j2x = bx + 4;
-      j2y = p2y;
-      tipX = Math.min(bx - 8, tipX + 2);
-    }
-
-    // Soft pixel drop shadow behind balloon & tail
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
-    ctx.fillRect(bx + 3, by + 5, bw, bh - 4);
-    ctx.fillRect(bx + 5, by + 3, bw - 4, bh);
-    ctx.beginPath();
-    ctx.moveTo(p1x + 3, p1y + 3);
-    ctx.lineTo(tipX + 3, tipY + 3);
-    ctx.lineTo(p2x + 3, p2y + 3);
-    ctx.closePath();
-    ctx.fill();
-
-    // Outer 2px comic ink silhouette (stepped pixel-rounded corners)
-    ctx.fillStyle = '#0b1020';
-    ctx.fillRect(bx + 2, by, bw - 4, bh);
-    ctx.fillRect(bx, by + 2, bw, bh - 4);
-    ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
-
-    // Tail outer ink outline (open V-shape only — never stroke across the base!)
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(p1x, p1y);
-    ctx.lineTo(tipX, tipY);
-    ctx.lineTo(p2x, p2y);
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'butt';
-    ctx.lineJoin = 'miter';
-    ctx.strokeStyle = '#0b1020';
-    ctx.stroke();
-    ctx.restore();
-
-    // Inner bright comic fill (#f6f8ff) with subtle blue-grey bottom shade
-    ctx.fillStyle = '#f6f8ff';
-    ctx.fillRect(bx + 3, by + 2, bw - 6, bh - 4);
-    ctx.fillRect(bx + 2, by + 3, bw - 4, bh - 6);
-    ctx.fillStyle = '#dce4f5';
-    ctx.fillRect(bx + 3, by + bh - 4, bw - 6, 2);
-
-    // Fill tail seamlessly into the balloon's white interior (no dividing line)
-    ctx.fillStyle = '#f6f8ff';
-    ctx.beginPath();
-    ctx.moveTo(j1x, j1y);
-    ctx.lineTo(p1x, p1y);
-    ctx.lineTo(tipX, tipY);
-    ctx.lineTo(p2x, p2y);
-    ctx.lineTo(j2x, j2y);
-    ctx.closePath();
-    ctx.fill();
-
-    // Header: step title (left) + step counter (right)
-    const counter = `${stepIndex + 1}/${totalSteps}`;
-    drawText(ctx, step.title, bx + 8, by + 7, '#1a3c9e', 'left');
-    drawText(ctx, counter, bx + bw - 8, by + 7, '#c82848', 'right');
-
-    // Top divider
-    ctx.fillStyle = '#bcc8e4';
-    ctx.fillRect(bx + 7, by + 18, bw - 14, 1);
-
-    // Body lines in crisp dark comic ink
-    for (let i = 0; i < step.lines.length; i++) {
-      drawText(ctx, step.lines[i], bx + 8, by + 23 + i * 10, '#10182b', 'left');
-    }
-
-    // Bottom divider & navigation controls footer
-    const footDivY = by + 23 + bodyH + 4;
-    ctx.fillStyle = '#bcc8e4';
-    ctx.fillRect(bx + 7, footDivY, bw - 14, 1);
-
-    const isFirst = stepIndex === 0;
-    const isLast = stepIndex === totalSteps - 1;
-    const navText = isFirst
-      ? '→:NEXT      ESC:MENU'
-      : isLast
-        ? '←:PREV  →:DONE  ESC'
-        : '←:PREV  →:NEXT  ESC';
-    drawText(ctx, navText, bx + Math.floor(bw / 2), footDivY + 5, '#42527a', 'center');
   }
 }

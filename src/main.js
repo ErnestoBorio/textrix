@@ -11,7 +11,6 @@ import { LANGUAGES, LANGUAGE_ORDER } from './data/languages.js';
 import { loadDictionary } from './engine/dictionary.js';
 import { Board } from './engine/board.js';
 import { VersusManager } from './engine/versus.js';
-import { TutorialController } from './engine/tutorial.js';
 import { Renderer } from './render/renderer.js';
 import { RetroAudio } from './audio/synth.js';
 // #if DEBUG
@@ -115,17 +114,16 @@ class TextrixApp {
     this.debugPanel = new DebugPanel();
 // #endif
 
-    this.screen = 'menu'; // 'menu' | 'playing' | 'tutorial'
+    this.screen = 'menu'; // 'menu' | 'playing'
     this.paused = false;
     this.autoPaused = false;
     this.musicInterruptedByBlur = false;
     this.confirmQuit = false;
     this.gameOverTimer = 0;
     this.renderSkipped = false;
-    this.tutorial = null;
 
     this.menuState = {
-      cursor: 0, // 0=mode, 1=lang, 2=music, 3=tutorial
+      cursor: 0, // 0=mode, 1=lang, 2=music
       mode: 1,   // 1 or 2
       lang: 'en',
       music: true,
@@ -195,14 +193,6 @@ class TextrixApp {
       for (let i = 0; i < count; i++) {
         const is2P = count === 2;
         const board = new Board(i, langPack, dictEntry.words, {
-          externalQuest: is2P,
-          getSharedQuest: is2P ? () => this.versus.sharedQuest : null,
-          onTurnEnd: is2P
-            ? () => this.versus.handleTurnEnd(this.boards, langPack, dictEntry.words, (n) => this.audio.playSfx(n))
-            : null,
-          onQuestComplete: is2P
-            ? (winnerIdx) => this.versus.handleQuestComplete(winnerIdx, this.boards)
-            : null,
           onSfx: (name, extra) => this.audio.playSfx(name, extra),
           onMatch: (idx, summary) => {
             if (summary.words.length > 0) {
@@ -261,7 +251,6 @@ class TextrixApp {
 
   _returnToMenu() {
     this.screen = 'menu';
-    this.tutorial = null;
     this.paused = false;
     this.autoPaused = false;
     this.musicInterruptedByBlur = false;
@@ -277,26 +266,6 @@ class TextrixApp {
     this.menuState.highScore = loadHighScore(this.menuState.lang);
     this._resizeCanvas();
     this._announce('Returned to main menu.');
-  }
-
-  async _startTutorial() {
-    this.audio.unlock();
-    const langCode = this.menuState.lang;
-    const dictEntry = await loadDictionary(langCode).catch(() => ({ words: new Set() }));
-    const langPack = LANGUAGES[langCode];
-    this.tutorial = new TutorialController(langPack, dictEntry.words);
-    this.screen = 'tutorial';
-    this.renderer.menuUrlHover = false;
-    this.canvas.style.cursor = '';
-    this.paused = false;
-    this.autoPaused = false;
-    this.musicInterruptedByBlur = false;
-    this.confirmQuit = false;
-    if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
-      this.audio.playMenuMusic();
-    }
-    this._resizeCanvas();
-    this._announce(`Tutorial step 1 of ${this.tutorial.totalSteps}: ${this.tutorial.currentStep.title}`);
   }
 
   _togglePause() {
@@ -322,7 +291,7 @@ class TextrixApp {
 
   _setAutoPaused(shouldPause) {
     if (shouldPause) {
-      if (this.screen === 'menu' || this.screen === 'tutorial' || this._isRoundEnded()) {
+      if (this.screen === 'menu' || this._isRoundEnded()) {
         if (this.audio.musicPlaying) {
           this.musicInterruptedByBlur = true;
         }
@@ -336,7 +305,7 @@ class TextrixApp {
       this.inputs[1].reset();
       this._render(0);
     } else {
-      if (this.screen === 'menu' || this.screen === 'tutorial' || this._isRoundEnded()) {
+      if (this.screen === 'menu' || this._isRoundEnded()) {
         if (this.musicInterruptedByBlur) {
           this.musicInterruptedByBlur = false;
           if (this.menuState.music && this.audio.musicEnabled) {
@@ -363,7 +332,7 @@ class TextrixApp {
     this.audio.setMusicEnabled(next);
     this.menuState.music = next;
     if (next) {
-      if (this.screen === 'menu' || this.screen === 'tutorial') {
+      if (this.screen === 'menu') {
         this.audio.playMenuMusic();
       } else if (this.screen === 'playing' && !this.paused && !this.autoPaused) {
         this.audio.startMusic();
@@ -402,9 +371,6 @@ class TextrixApp {
         this._toggleMusic();
         this.audio.playSfx('menuMove');
       }
-    } else if (index === 3) {
-      this.audio.playSfx('menuSelect');
-      this._startGame(true);
     }
   }
 
@@ -452,48 +418,23 @@ class TextrixApp {
       return;
     }
 
-    if (this.screen === 'tutorial' && this.tutorial) {
-      if (code === 'ArrowLeft') {
-        if (this.tutorial.prev()) {
-          this.audio.playSfx('menuMove');
-          this._announce(`Tutorial step ${this.tutorial.stepIndex + 1} of ${this.tutorial.totalSteps}: ${this.tutorial.currentStep.title}`);
-        }
-      } else if (code === 'ArrowRight') {
-        if (this.tutorial.next()) {
-          this.audio.playSfx('menuMove');
-          this._announce(`Tutorial step ${this.tutorial.stepIndex + 1} of ${this.tutorial.totalSteps}: ${this.tutorial.currentStep.title}`);
-        } else {
-          this.audio.playSfx('menuSelect');
-          this._returnToMenu();
-        }
-      } else if (code === 'Escape') {
-        this.audio.playSfx('menuMove');
-        this._returnToMenu();
-      }
-      return;
-    }
-
     if (this.screen === 'menu') {
       if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
         this.audio.playMenuMusic();
       }
       if (code === 'ArrowUp') {
-        this.menuState.cursor = (this.menuState.cursor + 3) % 4;
+        this.menuState.cursor = (this.menuState.cursor + 2) % 3;
         this.audio.playSfx('menuMove');
       } else if (code === 'ArrowDown') {
-        this.menuState.cursor = (this.menuState.cursor + 1) % 4;
+        this.menuState.cursor = (this.menuState.cursor + 1) % 3;
         this.audio.playSfx('menuMove');
       } else if (code === 'ArrowLeft') {
-        if (this.menuState.cursor < 3) this._adjustMenuOption(this.menuState.cursor, -1, false);
+        this._adjustMenuOption(this.menuState.cursor, -1, false);
       } else if (code === 'ArrowRight') {
-        if (this.menuState.cursor < 3) this._adjustMenuOption(this.menuState.cursor, 1, false);
+        this._adjustMenuOption(this.menuState.cursor, 1, false);
       } else if (code === 'Enter') {
         this.audio.playSfx('menuSelect');
-        if (this.menuState.cursor === 3) {
-          this._startTutorial();
-        } else {
-          this._startGame(true);
-        }
+        this._startGame(true);
       }
       return;
     }
@@ -706,10 +647,6 @@ class TextrixApp {
   }
 
   _update(dt) {
-    if (this.screen === 'tutorial' && this.tutorial) {
-      this.tutorial.update(dt);
-      return;
-    }
     if (this.screen !== 'playing' || this.paused || this.autoPaused) return;
     if (this._isRoundEnded()) {
       this.gameOverTimer += dt;
@@ -760,8 +697,6 @@ class TextrixApp {
 
     if (this.screen === 'menu') {
       this.renderer.renderMenu(dt, this.menuState);
-    } else if (this.screen === 'tutorial' && this.tutorial) {
-      this.renderer.renderTutorial(dt, this.tutorial, meta);
     } else if (this.menuState.mode === 1) {
       this.renderer.render1P(dt, this.boards[0], meta);
     } else {

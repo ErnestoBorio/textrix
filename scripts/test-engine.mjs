@@ -17,7 +17,6 @@ import { loadDictionary } from '../src/engine/dictionary.js';
 import { evaluateBoard } from '../src/engine/wordMatcher.js';
 import { Board } from '../src/engine/board.js';
 import { VersusManager } from '../src/engine/versus.js';
-import { TutorialController } from '../src/engine/tutorial.js';
 
 function emptyGrid() {
   return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
@@ -806,34 +805,6 @@ async function run() {
   }
   console.log('PASS: Rare surprise wildcard (*) hidden from queue & morphs on spawn');
 
-  // 17. 11-step spotlight tutorial controller: bounds, navigation & live showcase updates
-  {
-    const tut = new TutorialController(LANGUAGES.en, en.words);
-    assert.equal(tut.totalSteps, 11, 'Tutorial has all 11 steps');
-    assert.equal(tut.prev(), false, 'Cannot go before step 1');
-
-    for (let i = 0; i < tut.totalSteps; i++) {
-      const step = tut.currentStep;
-      const b = step.balloon;
-      const bh = 7 + 10 + 6 + step.lines.length * 10 + 10 + 8 + 6;
-      assert.ok(b.x >= 0 && b.x + b.w <= 320, `Step ${i + 1} balloon fits horizontally within 320px`);
-      assert.ok(b.y >= 0 && b.y + bh <= 240, `Step ${i + 1} balloon fits vertically within 240px`);
-      for (const line of step.lines) {
-        const textW = line.length * 8 - 1;
-        assert.ok(textW <= b.w - 16, `Step ${i + 1} line "${line}" fits inside balloon width ${b.w}`);
-      }
-      for (let t = 0; t < 35; t++) tut.update(0.05);
-      if (i < tut.totalSteps - 1) {
-        assert.equal(tut.next(), true, `Advance from step ${i + 1} to ${i + 2}`);
-      } else {
-        assert.equal(tut.next(), false, 'Advancing past final step signals completion');
-      }
-    }
-    assert.equal(tut.prev(), true, 'Can step backward from final step');
-    assert.equal(tut.stepIndex, 9);
-  }
-  console.log('PASS: 11-step spotlight tutorial bounds, navigation & live animations');
-
   // 18. 3-same-letter match (triples): awards points, x3 bonus on same color, works with wildcards
   {
     const gMixed = emptyGrid();
@@ -942,78 +913,6 @@ async function run() {
     );
   }
   console.log('PASS: Bigram syllable pieces & board-aware 4-letter finishers (EN/ES/PT/FR)');
-
-  // 20. Hybrid 5-piece Bonus Quests (concrete themes EN/ES/PT/FR + structural challenges + 2P shared race)
-  {
-    const { getFilteredThemes, createRandomQuest, checkQuestMatch, isPalindromeWord } = await import('../src/engine/quests.js');
-
-    // Every language has rich concrete themes (ANIMAL, FOOD, NATURE, COLOR) with playable short words
-    for (const [code, dict] of [['en', en], ['es', es], ['pt', pt], ['fr', fr]]) {
-      const themes = getFilteredThemes(code, dict.words);
-      for (const themeId of ['animal', 'food', 'nature', 'color']) {
-        assert.ok(themes[themeId].words.size >= 30, `${code} ${themeId} theme has >= 30 valid words`);
-        assert.ok(themes[themeId].shortWords.length >= 6, `${code} ${themeId} theme has >= 6 short (3-4) words`);
-      }
-    }
-
-    // Palindrome helper
-    assert.equal(isPalindromeWord('EYE'), true);
-    assert.equal(isPalindromeWord('RADAR'), true);
-    assert.equal(isPalindromeWord('CAT'), false);
-
-    // 5-piece lifecycle & theme quest completion with x4 score bonus
-    const sfxLog = [];
-    const bq = new Board(0, LANGUAGES.en, en.words, { onSfx: (n) => sfxLog.push(n) });
-    const enThemes = getFilteredThemes('en', en.words);
-    bq.activeQuest = {
-      id: 'animal',
-      kind: 'theme',
-      label: 'ANIMAL',
-      bonusMult: 4,
-      piecesLeft: 5,
-      totalPieces: 5,
-      targetLetter: null,
-      themeWords: enThemes.animal.words,
-      themeShortWords: enThemes.animal.shortWords,
-      age: 0,
-    };
-
-    // Non-matching turn ticks countdown from 5 -> 4
-    bq.pendingEndOfTurnLock = true;
-    bq._applyEndOfTurnPenalties();
-    assert.equal(bq.activeQuest.piecesLeft, 4, 'Quest counts down 1 per dropped piece (5 -> 4)');
-
-    // Matching an animal word ("CAT") completes the quest, awards x4 total score & plays 'quest' SFX
-    bq.grid = emptyGrid();
-    bq.grid[19][0] = makeCell('C', 'I');
-    bq.grid[19][1] = makeCell('A', 'O');
-    bq.grid[19][2] = makeCell('T', 'Z');
-    const baseEval = evaluateBoard(bq.grid, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
-    assert.ok(checkQuestMatch(bq.activeQuest, baseEval, 1), 'CAT satisfies ANIMAL quest');
-    bq.score = 0;
-    bq.cascadeChain = 1;
-    bq._evaluateAfterChange(new Set(['19,1']));
-    assert.equal(bq.score, baseEval.totalWordScore * 4, 'ANIMAL quest grants x4 total word score');
-    assert.equal(bq.activeQuest, null, 'Completed quest clears immediately');
-    assert.ok(sfxLog.includes('quest'), 'Plays triumphant quest completion SFX');
-
-    // Structural quest (palindrome) & 5-piece expiry
-    const qPal = createRandomQuest(LANGUAGES.en, en.words, emptyGrid(), null);
-    assert.equal(qPal.piecesLeft, 5, 'Every spawned quest starts at 5 pieces');
-    assert.equal(qPal.totalPieces, 5);
-    assert.ok(qPal.label.length <= 10, `Quest label "${qPal.label}" fits compact HUD (<= 10 chars)`);
-
-    // 2P shared race quest: winner sends 1 bonus garbage row & clears shared quest
-    const vm = new VersusManager();
-    const b1 = new Board(0, LANGUAGES.en, en.words, { externalQuest: true });
-    const b2 = new Board(1, LANGUAGES.en, en.words, { externalQuest: true });
-    vm.sharedQuest = createRandomQuest(LANGUAGES.en, en.words, b1.grid, null);
-    vm.questTurnsLeft = 10;
-    vm.handleQuestComplete(0, [b1, b2]);
-    assert.equal(vm.sharedQuest, null, '2P shared quest clears when first player completes it');
-    assert.equal(b2.pendingGarbage, 1, '2P quest winner sends 1 bonus curse row to opponent');
-  }
-  console.log('PASS: 5-piece hybrid bonus quests (themes EN/ES/PT/FR, structural, x4 reward & 2P race)');
 
   console.log('\nALL ENGINE TESTS PASSED!');
 }
