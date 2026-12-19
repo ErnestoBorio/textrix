@@ -436,6 +436,8 @@ export class Renderer {
     // Hatch the pieces come out of, at the slot just past the last queued piece
     const hatchX = slotX(NEXT_QUEUE_SIZE) - 1;
     this._drawHatchBack(hatchX, tileY - 1);
+    // Doors and frame go under the pieces, so a new piece slides out over the frame
+    this._drawHatchFront(hatchX, tileY - 1, slide, align === 'left' ? 1 : -1, opts.sidePanel !== false);
 
     for (let i = 0; i < count; i++) {
       const piece = queue[i];
@@ -450,7 +452,6 @@ export class Renderer {
       }
     }
 
-    this._drawHatchFront(hatchX, tileY - 1, slide, align === 'left' ? 1 : -1, opts.sidePanel !== false);
     ctx.restore();
   }
 
