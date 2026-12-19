@@ -26,8 +26,9 @@ const LANGUAGE_RULES = {
     sourceFile: 'en_enable1.txt',
     freqFile: 'en_freq_50k.txt',
     format: 'lines',
-    minFreq3: 3000,
-    minFreq4Plus: 1000,
+    // Loose cutoffs: a real word not matching hurts more than an odd one matching
+    minFreq3: 300,
+    minFreq4Plus: 300,
     // Everyday 3-letter words that fall under the frequency cutoff
     allowlist: [
       'AFT', 'ALE', 'AMP', 'APT', 'ARC', 'AWE', 'BAA', 'BOA', 'BOG', 'CAW', 'COB', 'COD', 'COG',
@@ -49,6 +50,17 @@ const LANGUAGE_RULES = {
       'LIN', 'DEE', 'RAJ', 'LEX', 'SAL', 'NAM', 'MON', 'HAH', 'YAH', 'TIL', 'UMM', 'MED',
       'AVA', 'KAT', 'DEB', 'JUN', 'NAN', 'LAM', 'MAE', 'DOM', 'GOA', 'GUV', 'TIS', 'BAM',
       'AIN', 'BEN', 'BOB', 'COS', 'HEH', 'JIN', 'JOE', 'KEN', 'LEE', 'TED',
+      // Scrabble-only words, abbreviations and spelled-out letters
+      'CEE', 'TSK', 'HAE', 'ERE', 'AVE', 'AMI', 'FAY', 'BEY', 'RIN', 'TAM', 'TAT', 'TOR', 'SEN',
+      'SRI', 'HUN', 'COZ', 'SHA', 'YEH', 'ICH', 'MAR', 'YIP', 'BUB', 'TAU', 'ELL', 'DAG', 'INS',
+      'DUI', 'DUN', 'NIM', 'DOW', 'MUN', 'HAO', 'WAT', 'POL', 'SOU', 'SER', 'LUM', 'MOR', 'RIA',
+      'LEV', 'VEE', 'NOS', 'MIR', 'HEP', 'LIS', 'REI', 'ARF', 'AMA', 'SAE', 'NIX', 'REB', 'FER',
+      'GAN', 'JUS', 'PAC', 'HAW', 'FIE', 'GAR', 'NAE', 'NOO', 'LAC', 'GED', 'UNS', 'NOG', 'MIS',
+      'ALS', 'BOD', 'POM', 'GUL', 'WOP', 'ORA', 'LAR', 'OOT', 'NEE', 'ANI', 'AGA', 'HOY', 'BAS',
+      'ALA', 'GAE', 'HET', 'LEY', 'TET', 'LAT', 'SAU', 'OKA', 'NOH', 'ATT', 'ICK', 'GAT', 'VAS',
+      'EFF', 'ALT', 'THO', 'ENG', 'FON', 'YOM', 'DOL', 'HES', 'PIA', 'BEL', 'BOT', 'COL', 'EMS',
+      'PSI', 'PHI', 'HUP', 'KIP', 'COX', 'WEN', 'TEL', 'COR', 'DEV', 'OPS', 'SOL', 'REP', 'DEX',
+      'REG', 'SIM', 'PAS', 'ZED', 'DAL', 'REM', 'RES', 'SEI',
       'AAH', 'DAH', 'HES', 'MAG', 'SOX', 'ROM', 'TUT', 'RAH', 'BIZ', 'PIC', 'SUP', 'GEN', 'TOD'],
     transform(raw) {
       const w = raw.trim().toLowerCase();
@@ -61,7 +73,7 @@ const LANGUAGE_RULES = {
     freqFile: 'es_freq_50k.txt',
     format: 'json',
     minFreq3: 1200,
-    minFreq4Plus: 1000,
+    minFreq4Plus: 300,
     // Common real Spanish 3-letter words that occur less often in European subtitles
     allowlist: ['AJI', 'TEZ', 'HOZ', 'ODA', 'OCA', 'OSA', 'PUS', 'TES', 'RES', 'VID', 'COL', 'CAL', 'UVA', 'AJO', 'ARO'],
     // English/name/onomatopoeia leaks that appear in Spanish subtitles and happen to exist in RAE

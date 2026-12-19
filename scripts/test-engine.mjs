@@ -33,8 +33,8 @@ async function run() {
   const es = await loadDictionary('es');
   const pt = await loadDictionary('pt');
   const fr = await loadDictionary('fr');
-  assert.ok(en.words.size > 10000 && en.words.size < 15000, 'EN dict loaded (common words only)');
-  assert.ok(es.words.size > 10000 && es.words.size < 15000, 'ES dict loaded (common words only)');
+  assert.ok(en.words.size > 18000 && en.words.size < 24000, 'EN dict loaded (frequency-filtered)');
+  assert.ok(es.words.size > 17000 && es.words.size < 23000, 'ES dict loaded (frequency-filtered)');
   assert.equal(en.words.has('TAU'), false, 'Rare 3-letter word excluded (EN)');
   assert.equal(en.words.has('KECK'), false, 'Rare word excluded (EN)');
   assert.equal(en.words.has('CAT'), true);
@@ -212,13 +212,13 @@ async function run() {
   // 5. Tie-break equal-length overlap by score
   {
     const g = emptyGrid();
-    g[19][0] = makeCell('W', 'I');
+    g[19][0] = makeCell('J', 'I');
     g[19][1] = makeCell('A', 'T');
     g[19][2] = makeCell('R', 'S');
     g[19][3] = makeCell('E', 'Z');
     const res = evaluateBoard(g, new Set(['19,1', '19,2']), en.words, LANGUAGES.en, 1, 1);
     assert.equal(res.matchedWords.length, 1);
-    assert.equal(res.matchedWords[0].word, 'WAR', 'WAR beats ARE on equal max length');
+    assert.equal(res.matchedWords[0].word, 'JAR', 'JAR beats ARE on equal max length');
   }
   console.log('PASS: Tie-break equal-length overlap by score');
 
