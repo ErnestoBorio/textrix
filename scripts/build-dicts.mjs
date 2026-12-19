@@ -28,7 +28,18 @@ const LANGUAGE_RULES = {
     format: 'lines',
     minFreq3: 3000,
     minFreq4Plus: 1000,
-    allowlist: ['JAM', 'ZEN', 'OWL', 'FOX', 'GEM', 'OAK', 'INK', 'YAP', 'ZAP', 'JAW', 'WAX', 'VEX', 'HEX'],
+    // Everyday 3-letter words that fall under the frequency cutoff
+    allowlist: [
+      'AFT', 'ALE', 'AMP', 'APT', 'ARC', 'AWE', 'BAA', 'BOA', 'BOG', 'CAW', 'COB', 'COD', 'COG',
+      'COO', 'COT', 'CUB', 'DAB', 'DEW', 'DIM', 'DIN', 'DUO', 'DYE', 'EEL', 'ELF', 'ELK', 'ELM',
+      'FAD', 'FIB', 'FIG', 'FIR', 'FOE', 'FOX', 'GAB', 'GEL', 'GEM', 'GOO', 'HEM', 'HEX', 'HOE',
+      'HOG', 'HUB', 'HUE', 'ICY', 'IMP', 'INK', 'ION', 'JAB', 'JAM', 'JAW', 'JIG', 'JOG', 'JOT',
+      'JUG', 'KEG', 'LAG', 'LOO', 'LUG', 'MEW', 'MOO', 'MOP', 'MOW', 'NAG', 'NIL', 'NIP', 'NOD',
+      'OAF', 'OAK', 'OAR', 'ODE', 'OPT', 'ORB', 'ORE', 'OWL', 'PAW', 'PEA', 'PEW', 'PRY', 'PUG',
+      'PUN', 'PUP', 'RAD', 'REF', 'RIM', 'ROE', 'RUT', 'RYE', 'SAP', 'SOB', 'SOW', 'SOY', 'TAD',
+      'TAR', 'TEE', 'TOT', 'TUG', 'TUX', 'URN', 'VAT', 'VEX', 'VIE', 'WAG', 'WAX', 'WED', 'WOE',
+      'WOK', 'YAK', 'YAM', 'YAP', 'ZAP', 'ZEN',
+    ],
     denylist: [
       // Slurs
       'NIGGA', 'NIGGAS', 'NIGGER', 'NIGGERS', 'FAG', 'FAGS', 'FAGGOT', 'FAGGOTS', 'DYKE', 'DYKES',
