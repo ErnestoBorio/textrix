@@ -378,6 +378,11 @@ export class PieceBag {
       } else {
         topLetter = this._drawBalancedLetter();
         bottomLetter = this._drawBalancedLetter();
+        // A random Q always comes as a QU piece, since nearly every Q word needs the U
+        if (topLetter === 'Q' || bottomLetter === 'Q') {
+          topLetter = 'Q';
+          bottomLetter = 'U';
+        }
       }
     }
 

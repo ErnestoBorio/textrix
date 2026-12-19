@@ -113,13 +113,13 @@ async function run() {
     assert.equal(board.activePiece.cells.length, 2, 'Falling piece is 2 vertical blocks');
     assert.equal(board.activePiece.cells[0].dy, 0, 'Top block at dy=0');
     assert.equal(board.activePiece.cells[1].dy, 1, 'Bottom block at dy=1');
-    assert.equal(board.nextQueue.length, 5, 'Upcoming queue holds 5 pieces');
+    assert.equal(board.nextQueue.length, 3, 'Upcoming queue holds 3 pieces');
     const expectedTop = board.nextQueue[0].cells[0].letter;
     const expectedBottom = board.nextQueue[0].cells[1].letter;
     board._spawnPiece();
     assert.equal(board.activePiece.cells[0].letter, expectedTop, 'Queued top letter spawns next');
     assert.equal(board.activePiece.cells[1].letter, expectedBottom, 'Queued bottom letter spawns next');
-    assert.equal(board.nextQueue.length, 5, 'Queue stays refilled after spawn');
+    assert.equal(board.nextQueue.length, 3, 'Queue stays refilled after spawn');
 
     let populatedBottom = 0;
     let maxPopulatedHeight = 0;
@@ -842,6 +842,23 @@ async function run() {
     }
   }
   console.log('PASS: Bigram syllable pieces & board-aware 3-5 letter finishers (EN/ES/PT/FR)');
+
+  // 19b. A random Q always arrives as a QU piece
+  {
+    const { PieceBag } = await import('../src/engine/bag.js');
+    const bag = new PieceBag(LANGUAGES.en, en.words);
+    let qPieces = 0;
+    for (let i = 0; i < 3000; i++) {
+      const p = bag.nextPiece();
+      const letters = p.cells.map((c) => c.letter);
+      if (letters.includes('Q')) {
+        qPieces++;
+        assert.deepEqual(letters, ['Q', 'U'], 'Q comes with U below it');
+      }
+    }
+    assert.ok(qPieces > 0, 'Q still shows up');
+  }
+  console.log('PASS: Q pieces come as QU');
 
   console.log('\nALL ENGINE TESTS PASSED!');
 }

@@ -14,7 +14,7 @@ export const DANGER_START_ROW = 1;          // Danger bar starts on row 1 (extra
 export const DANGER_MAX_ROW = 11;           // Lowest row the danger bar can descend to (leaves 9 playable rows)
 export const DANGER_DROP_EVERY_LETTERS = 50; // Descends by 1 row every 50 fallen letters
 export const DANGER_ALERT_ROWS = 4;         // Alert activates when 3 empty rows remain below the danger bar
-export const NEXT_QUEUE_SIZE = 5;           // Upcoming letters previewed right-to-left (leftmost = next)
+export const NEXT_QUEUE_SIZE = 3;           // Upcoming letters previewed right-to-left (leftmost = next)
 
 // Logical canvas dimensions (scaled up by integer multiples to fit viewport)
 export const CANVAS_1P_W = 320;

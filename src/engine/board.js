@@ -170,10 +170,13 @@ export class Board {
   }
 
   _pickSafeStartLetter(r, c) {
-    // Try up to 12 weighted draws to avoid creating an immediate 3+ letter horizontal word
+    // Try up to 12 weighted draws to avoid creating an immediate 3+ letter horizontal word.
+    // No Q in the starting rows: a lone Q can't spell anything without a U after it.
     let fallback = this.bag.drawWeightedLetter();
+    while (fallback === 'Q') fallback = this.bag.drawWeightedLetter();
     for (let attempt = 0; attempt < 12; attempt++) {
       const candidate = attempt === 0 ? fallback : this.bag.drawWeightedLetter();
+      if (candidate === 'Q') continue;
       if (!this._formsHorizontalWordEndingAt(r, c, candidate)) {
         return candidate;
       }
@@ -192,9 +195,7 @@ export class Board {
     const maxCheck = Math.min(MAX_WORD_LEN, run.length);
     for (let len = MIN_WORD_LEN; len <= maxCheck; len++) {
       const sub = run.slice(run.length - len);
-      if (len === 3 && sub[0] === sub[1] && sub[1] === sub[2]) return true;
-      const rev = sub.split('').reverse().join('');
-      if (this.dictSet && (this.dictSet.has(sub) || this.dictSet.has(rev))) return true;
+      if (this.dictSet && this.dictSet.has(sub)) return true;
     }
     return false;
   }
