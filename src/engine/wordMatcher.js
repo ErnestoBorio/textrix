@@ -6,8 +6,6 @@ import {
   WORD_LENGTH_MULT,
   TRIPLE_MATCH_FACTOR,
   MULT_COLOR_MATCH,
-  MULT_DIAGONAL,
-  MULT_BACKWARD,
   MULT_CROSSWORD,
 } from '../config.js';
 
@@ -128,11 +126,6 @@ function scoreCandidate(word, sliceCells, langPack, isTriple = false) {
   for (let i = 0; i < sliceCells.length; i++) {
     const cell = sliceCells[i].cell;
     letterSum += langPack.letterPoints[word[i]] || 1;
-    if (cell.rotten || cell.colorId === 'ROTTEN') {
-      // Half-rotten tiles lose their color-match bonus
-      sameColor = false;
-      continue;
-    }
     if (firstColor === null) {
       firstColor = cell.colorId;
     } else if (cell.colorId !== firstColor) {
@@ -158,8 +151,8 @@ function scoreCandidate(word, sliceCells, langPack, isTriple = false) {
 }
 
 /**
- * Given a contiguous run of letter cells along a single axis (H, V, D1, D2),
- * checks both forward and backward directions and selects the optimal
+ * Given a contiguous run of letter cells along a single axis (H or V),
+ * reading forward only (left-to-right or top-to-bottom), selects the optimal
  * non-overlapping subset of valid maximal words covering activeCells:
  *   1. Maximizes total matched letter count
  *   2. Prefers the longest single word
@@ -182,40 +175,16 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
       if (len < MIN_WORD_LEN || !touchesActive) continue;
 
       const slice = run.slice(s, s + len);
-      const revSlice = slice.slice().reverse();
 
-      const fwdWord = resolveWord(slice, dictSet, langPack);
-      const revWord = resolveWord(revSlice, dictSet, langPack);
-      const tripleWord = !fwdWord && !revWord ? resolveSameLetterRun(slice) : null;
+      const word = resolveWord(slice, dictSet, langPack);
+      const tripleWord = word ? null : resolveSameLetterRun(slice);
 
-      if (!fwdWord && !revWord && !tripleWord) continue;
+      if (!word && !tripleWord) continue;
 
-      let chosenWord = null;
-      let chosenSlice = null;
-      let chosenInfo = null;
-      let isBackward = false;
-      let isTriple = false;
-
-      if (fwdWord) {
-        chosenWord = fwdWord;
-        chosenSlice = slice;
-        chosenInfo = scoreCandidate(fwdWord, slice, langPack, false);
-      }
-      if (revWord && revWord !== fwdWord) {
-        const revInfo = scoreCandidate(revWord, revSlice, langPack, false);
-        if (!chosenInfo || revInfo.baseScore > chosenInfo.baseScore) {
-          chosenWord = revWord;
-          chosenSlice = revSlice;
-          chosenInfo = revInfo;
-          isBackward = true;
-        }
-      }
-      if (!chosenWord && tripleWord) {
-        chosenWord = tripleWord;
-        chosenSlice = slice;
-        chosenInfo = scoreCandidate(tripleWord, slice, langPack, true);
-        isTriple = true;
-      }
+      const chosenWord = word || tripleWord;
+      const isTriple = !word;
+      const chosenSlice = slice;
+      const chosenInfo = scoreCandidate(chosenWord, slice, langPack, isTriple);
 
       byEnd[s + len].push({
         start: s,
@@ -223,7 +192,6 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
         length: len,
         word: chosenWord,
         orientation,
-        isBackward,
         isTriple,
         usedWildcard: chosenSlice.some((item) => item.cell.letter === '*'),
         cells: chosenSlice.map((item) => ({ r: item.r, c: item.c })),
@@ -266,15 +234,13 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
 }
 
 /**
- * Detects maximal words across all 8 directions (horizontal, vertical, and both
- * diagonals, forward and backward) intersecting `activeCells`, computes stacked
+ * Detects maximal words reading left-to-right (horizontal) or top-to-bottom
+ * (vertical) intersecting `activeCells`, computes stacked
  * Scrabble multipliers, and identifies 5+ letter blast tiles and 6+ letter perks.
  */
 export function evaluateBoard(grid, activeCells, dictSet, langPack, level, cascadeChain) {
   const activeRows = new Set();
   const activeCols = new Set();
-  const activeD1 = new Set(); // main diagonals (r - c = const)
-  const activeD2 = new Set(); // anti-diagonals (r + c = const)
 
   for (const key of activeCells) {
     const [rStr, cStr] = key.split(',');
@@ -282,8 +248,6 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
     const c = Number(cStr);
     activeRows.add(r);
     activeCols.add(c);
-    activeD1.add(r - c);
-    activeD2.add(r + c);
   }
 
   const matchedWords = [];
@@ -310,28 +274,14 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
     }
   }
 
-  // 1. Horizontal (L<->R)
+  // 1. Horizontal (L->R)
   for (const r of activeRows) {
     scanLine(r, 0, 0, 1, 'H');
   }
 
-  // 2. Vertical (T<->B)
+  // 2. Vertical (T->B)
   for (const c of activeCols) {
     scanLine(0, c, 1, 0, 'V');
-  }
-
-  // 3. Main diagonal (TL<->BR)
-  for (const d1 of activeD1) {
-    const startR = d1 >= 0 ? d1 : 0;
-    const startC = d1 >= 0 ? 0 : -d1;
-    scanLine(startR, startC, 1, 1, 'D1');
-  }
-
-  // 4. Anti-diagonal (BL->TR forward so all non-vertical axes read L->R as forward)
-  for (const d2 of activeD2) {
-    const startR = d2 < ROWS ? d2 : ROWS - 1;
-    const startC = d2 < ROWS ? 0 : d2 - (ROWS - 1);
-    scanLine(startR, startC, -1, 1, 'D2');
   }
 
   const hasCrossword = matchedWords.length >= 2;
@@ -355,17 +305,8 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
 
   for (const m of matchedWords) {
     const badges = [];
-    const isDiagonal = m.orientation === 'D1' || m.orientation === 'D2';
     let extraMult = level * chainMult;
 
-    if (isDiagonal) {
-      extraMult *= MULT_DIAGONAL;
-      badges.push(`DIAG x${MULT_DIAGONAL}`);
-    }
-    if (m.isBackward) {
-      extraMult *= MULT_BACKWARD;
-      badges.push(`REV x${MULT_BACKWARD}`);
-    }
     if (m.isTriple) {
       badges.push(m.length === 3 ? 'TRIPLE' : m.length === 4 ? 'QUAD' : `${m.length}x MATCH`);
     }
@@ -380,13 +321,10 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
 
     const totalMult = +(
       m.colorMult *
-      (isDiagonal ? MULT_DIAGONAL : 1) *
-      (m.isBackward ? MULT_BACKWARD : 1) *
       (hasCrossword ? MULT_CROSSWORD : 1) *
       chainMult
     ).toFixed(2);
     const finalScore = Math.round(m.baseScore * extraMult);
-    m.isDiagonal = isDiagonal;
     m.finalScore = finalScore;
     m.totalMult = totalMult;
     m.badges = badges;

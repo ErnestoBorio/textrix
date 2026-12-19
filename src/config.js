@@ -65,14 +65,8 @@ export const WORD_LENGTH_MULT = {
 
 export const MULT_COLOR_MATCH = 3;          // All tiles in word share the same block color
 export const TRIPLE_MATCH_FACTOR = 6;       // Base score factor for 3 identical letters in a line (lower than real 3-letter words)
-export const MULT_DIAGONAL = 2;             // Diagonal word bonus (harder than orthogonal)
-export const MULT_BACKWARD = 2;             // Backwards word bonus (R->L or B->T)
 export const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)
 export const WORDS_PER_LEVEL = 10;          // Words matched per level-up
-
-// Block aging lifecycle
-export const TILE_AGE_ROTTEN = 40;          // Turns until a placed letter becomes half-rotten (still usable)
-export const TILE_AGE_STONE = 50;           // Turns until a placed letter petrifies into stone
 
 // Optional arcade bonus quests (5 dropped pieces each)
 export const QUEST_DURATION_PIECES = 5;     // Each quest lasts 5 dropped pieces

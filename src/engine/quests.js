@@ -74,8 +74,6 @@ const THEME_META = {
 };
 
 const STRUCTURAL_POOL = [
-  { id: 'diagonal',   label: 'DIAGONAL',   bonusMult: 3 },
-  { id: 'backward',   label: 'BACKWARD',   bonusMult: 3 },
   { id: 'same_color', label: '1 COLOR',    bonusMult: 4 },
   { id: 'len4',       label: '4+ WORD',    bonusMult: 3 },
   { id: 'palindrome', label: 'PALINDROME', bonusMult: 4 },
@@ -177,10 +175,6 @@ export function checkQuestMatch(quest, evalResult, cascadeChain = 1) {
     let ok = false;
     if (quest.kind === 'theme' && quest.themeWords) {
       ok = !m.isTriple && quest.themeWords.has(m.word);
-    } else if (quest.id === 'diagonal') {
-      ok = Boolean(m.isDiagonal);
-    } else if (quest.id === 'backward') {
-      ok = Boolean(m.isBackward);
     } else if (quest.id === 'same_color') {
       ok = Boolean(m.colorMatch);
     } else if (quest.id === 'len4') {

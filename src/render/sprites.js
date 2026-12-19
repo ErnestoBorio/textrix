@@ -371,16 +371,6 @@ export class SpriteBank {
     ctx.fillRect(2, TILE - 2, TILE - 3, 1);
     ctx.fillRect(TILE - 2, 2, 1, TILE - 3);
 
-    if (palette.id === 'ROTTEN') {
-      // Subtle weathered notch pixels on bevel edges so half-rotten tiles stand out at a glance
-      ctx.fillStyle = palette.shadow;
-      ctx.fillRect(2, 0, 1, 1);
-      ctx.fillRect(8, 1, 1, 1);
-      ctx.fillRect(1, 7, 1, 1);
-      ctx.fillRect(9, 4, 1, 1);
-      ctx.fillRect(5, 10, 1, 1);
-    }
-
     return c;
   }
 

@@ -259,64 +259,57 @@ async function run() {
   }
   console.log('PASS: 2P Versus cursed letter rows, rare-letter curse & counter-cancel');
 
-  // 8. All 8 directions (backwards orthogonal + both diagonals forward & backward) + palindrome no double-count
+  // 8. Forward-only reading: L->R and T->B match; backwards and diagonals do not. Palindromes count once.
   {
-    // Forward vs Backward horizontal: T A C -> CAT scores more than forward C A T -> CAT
+    // Forward horizontal C A T -> CAT
     let g = emptyGrid();
     g[19][0] = makeCell('C', 'I');
     g[19][1] = makeCell('A', 'O');
     g[19][2] = makeCell('T', 'S');
-    const fwdCat = evaluateBoard(g, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
+    let res = evaluateBoard(g, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(res.matchedWords.length, 1);
+    assert.equal(res.matchedWords[0].word, 'CAT', 'Matches left-to-right horizontal word');
 
+    // Right-to-left T A C must NOT match
     g = emptyGrid();
     g[19][0] = makeCell('T', 'I');
     g[19][1] = makeCell('A', 'O');
     g[19][2] = makeCell('C', 'S');
-    let res = evaluateBoard(g, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(res.matchedWords.length, 1);
-    assert.equal(res.matchedWords[0].word, 'CAT', 'Matches right-to-left horizontal word');
-    assert.equal(res.matchedWords[0].isBackward, true);
-    assert.ok(res.matchedWords[0].finalScore > fwdCat.matchedWords[0].finalScore, 'Backwards match scores more than forward');
-    assert.equal(res.matchedWords[0].finalScore, Math.round(fwdCat.matchedWords[0].finalScore * 2));
-    assert.ok(res.matchedWords[0].badges.includes('REV x2'));
+    res = evaluateBoard(g, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(res.matchedWords.length, 0, 'Right-to-left words do not match');
 
-    // Bottom-to-top vertical: T(17,0), A(18,0), C(19,0) -> CAT
+    // Top-to-bottom C(17,0), A(18,0), T(19,0) -> CAT
+    g = emptyGrid();
+    g[17][0] = makeCell('C', 'I');
+    g[18][0] = makeCell('A', 'O');
+    g[19][0] = makeCell('T', 'S');
+    res = evaluateBoard(g, new Set(['17,0']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(res.matchedWords.length, 1);
+    assert.equal(res.matchedWords[0].word, 'CAT', 'Matches top-to-bottom vertical word');
+
+    // Bottom-to-top T(17,0), A(18,0), C(19,0) must NOT match
     g = emptyGrid();
     g[17][0] = makeCell('T', 'I');
     g[18][0] = makeCell('A', 'O');
     g[19][0] = makeCell('C', 'S');
     res = evaluateBoard(g, new Set(['17,0']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(res.matchedWords.length, 1);
-    assert.equal(res.matchedWords[0].word, 'CAT', 'Matches bottom-to-top vertical word');
+    assert.equal(res.matchedWords.length, 0, 'Bottom-to-top words do not match');
 
-    // Main diagonal forward (TL->BR): F(16,1), I(17,2), S(18,3), T(19,4) -> FIST (worth 1.5x orthogonal!)
-    g = emptyGrid();
-    g[19][1] = makeCell('F', 'I');
-    g[19][2] = makeCell('I', 'O');
-    g[19][3] = makeCell('S', 'S');
-    g[19][4] = makeCell('T', 'Z');
-    const orthoRes = evaluateBoard(g, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
-
+    // Diagonals (either direction) must NOT match
     g = emptyGrid();
     g[16][1] = makeCell('F', 'I');
     g[17][2] = makeCell('I', 'O');
     g[18][3] = makeCell('S', 'S');
     g[19][4] = makeCell('T', 'Z');
     res = evaluateBoard(g, new Set(['16,1']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(res.matchedWords.length, 1);
-    assert.equal(res.matchedWords[0].word, 'FIST', 'Matches TL->BR diagonal word');
-    assert.ok(res.matchedWords[0].finalScore > orthoRes.matchedWords[0].finalScore, 'Diagonal match scores more than orthogonal');
-    assert.equal(res.matchedWords[0].finalScore, Math.round(orthoRes.matchedWords[0].finalScore * 2));
-    assert.ok(res.matchedWords[0].badges.includes('DIAG x2'));
+    assert.equal(res.matchedWords.length, 0, 'TL->BR diagonal words do not match');
 
-    // Anti-diagonal backward (BL->TR): C(19,2), A(18,3), T(17,4) -> CAT
     g = emptyGrid();
     g[19][2] = makeCell('C', 'I');
     g[18][3] = makeCell('A', 'O');
     g[17][4] = makeCell('T', 'S');
     res = evaluateBoard(g, new Set(['17,4']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(res.matchedWords.length, 1);
-    assert.equal(res.matchedWords[0].word, 'CAT', 'Matches BL->TR anti-diagonal word');
+    assert.equal(res.matchedWords.length, 0, 'BL->TR diagonal words do not match');
 
     // Palindrome OSO (ES) should match ONCE, not twice!
     g = emptyGrid();
@@ -327,7 +320,7 @@ async function run() {
     assert.equal(res.matchedWords.length, 1, 'Palindrome OSO counted once, not duplicated');
     assert.equal(res.matchedWords[0].word, 'OSO');
   }
-  console.log('PASS: All 8 directions (orthogonal + diagonal, forward & backward) + palindromes');
+  console.log('PASS: Forward-only reading (L->R, T->B; no backwards or diagonals) + palindromes');
 
   // 9. 4-way 90-degree rotation, right-wall kick & uneven-terrain split gravity
   {
@@ -475,7 +468,7 @@ async function run() {
   }
   console.log('PASS: Progressive falling speed ramp (time + words + levels)');
 
-  // 13. Full row stays neutral (no stone / no clear), block aging (40 -> rot, 50 -> stone) & adjacent rock breaking
+  // 13. Full row stays neutral (no stone / no clear), no block aging & adjacent rock breaking
   {
     const board = new Board(0, LANGUAGES.en, en.words);
     board.grid = emptyGrid();
@@ -483,7 +476,7 @@ async function run() {
     // Fill 7 of 8 columns of row 19 with non-word letters
     const seven = ['Q', 'X', 'Z', 'Q', 'X', 'Z', 'Q'];
     seven.forEach((ch, c) => {
-      board.grid[19][c] = { letter: ch, colorId: 'I', type: 'normal', cursed: false, age: 0, rotten: false };
+      board.grid[19][c] = { letter: ch, colorId: 'I', type: 'normal', cursed: false };
     });
 
     // Lock 8th block into (19, 7) without forming a word -> neutral (no clear, no petrification)
@@ -499,50 +492,30 @@ async function run() {
     assert.equal(stoneCount, 0, 'Completing a full row without words creates 0 stones');
     assert.equal(board.grid[19].filter(Boolean).length, COLS, 'Completed full row remains intact');
 
-    // Test aging lifecycle: 39 turns fresh -> 40 turns half-rotten (usable!) -> 50 turns stone
+    // Blocks never age: after many locks, an old letter stays a normal letter
     board.grid = emptyGrid();
-    board.grid[19][0] = { letter: 'C', colorId: 'I', type: 'normal', cursed: false, age: 39, rotten: false };
-    // Lock a dummy tile in last col -> ages (19,0) from 39 -> 40 (half-rotten!)
-    board.activePiece = {
-      type: 'O', size: 1, rotation: 0, x: COLS - 1, y: 19 * TILE,
-      cells: [{ dx: 0, dy: 0, letter: 'Q', wildcard: false, cursed: false }],
-      isCursed: false, grounded: true, lockTimer: 0, lockResets: 0,
-    };
-    board._lockActivePiece();
-    assert.equal(board.grid[19][0].age, 40);
-    assert.equal(board.grid[19][0].rotten, true, 'Tile turns half-rotten at 40 turns');
-    assert.equal(board.grid[19][0].colorId, 'ROTTEN');
-    assert.equal(board.grid[19][0].type, 'normal', 'Half-rotten tile is still usable in words');
-
-    // Confirm half-rotten tile still forms a valid word (CAT) without color bonus
-    board.grid[19][1] = makeCell('A', 'I');
-    board.grid[19][2] = makeCell('T', 'I');
-    const rottenMatch = evaluateBoard(board.grid, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(rottenMatch.matchedWords.length, 1);
-    assert.equal(rottenMatch.matchedWords[0].word, 'CAT', 'Half-rotten tile participates in words');
-    assert.equal(rottenMatch.matchedWords[0].colorMatch, false, 'Half-rotten tile loses color-match bonus');
-
-    // Age from 49 -> 50 turns -> turns into stone!
-    board.grid[19][0].age = 49;
-    board.grid[19][1] = null;
-    board.grid[19][2] = null;
-    board.activePiece = {
-      type: 'O', size: 1, rotation: 0, x: COLS - 2, y: 19 * TILE,
-      cells: [{ dx: 0, dy: 0, letter: 'X', wildcard: false, cursed: false }],
-      isCursed: false, grounded: true, lockTimer: 0, lockResets: 0,
-    };
-    board._lockActivePiece();
-    assert.equal(board.grid[19][0].type, 'garbage', 'Tile petrifies into stone at 50 turns');
-    assert.equal(board.grid[19][0].colorId, 'GARBAGE');
+    board.grid[19][0] = makeCell('C', 'I');
+    for (let i = 0; i < 60; i++) {
+      board.grid[19][COLS - 1] = null;
+      board.activePiece = {
+        type: 'O', size: 1, rotation: 0, x: COLS - 1, y: 19 * TILE,
+        cells: [{ dx: 0, dy: 0, letter: 'Q', wildcard: false, cursed: false }],
+        isCursed: false, grounded: true, lockTimer: 0, lockResets: 0,
+      };
+      board._lockActivePiece();
+      board._applyEndOfTurnPenalties();
+    }
+    assert.equal(board.grid[19][0].type, 'normal', 'Old letters never turn to stone');
+    assert.equal(board.grid[19][0].colorId, 'I', 'Old letters keep their color');
 
     // Any match (even 3-letter) breaks orthogonally adjacent rocks without blasting normal letters or diagonal rocks
     const rg = emptyGrid();
     rg[19][2] = makeCell('C', 'I');
     rg[19][3] = makeCell('A', 'O');
     rg[19][4] = makeCell('T', 'S');
-    rg[19][1] = { letter: '#', colorId: 'GARBAGE', type: 'garbage', cursed: false, age: 20, rotten: false }; // ortho left rock
-    rg[18][3] = { letter: '#', colorId: 'GARBAGE', type: 'garbage', cursed: false, age: 20, rotten: false }; // ortho top rock
-    rg[18][1] = { letter: '#', colorId: 'GARBAGE', type: 'garbage', cursed: false, age: 20, rotten: false }; // diagonal rock
+    rg[19][1] = { letter: '#', colorId: 'GARBAGE', type: 'garbage', cursed: false }; // ortho left rock
+    rg[18][3] = { letter: '#', colorId: 'GARBAGE', type: 'garbage', cursed: false }; // ortho top rock
+    rg[18][1] = { letter: '#', colorId: 'GARBAGE', type: 'garbage', cursed: false }; // diagonal rock
     rg[18][2] = makeCell('Q', 'J'); // ortho normal letter
     const rockRes = evaluateBoard(rg, new Set(['19,4']), en.words, LANGUAGES.en, 1, 1);
     assert.equal(rockRes.matchedWords[0].word, 'CAT');
@@ -552,7 +525,7 @@ async function run() {
     assert.equal(rockRes.clearSet.has('18,1'), false, '3-letter match does not break diagonal rock');
     assert.equal(rockRes.clearSet.has('18,2'), false, '3-letter match does not blast normal adjacent letter');
   }
-  console.log('PASS: Full-row 4-block petrification, block aging & adjacent rock breaking');
+  console.log('PASS: Neutral full rows, no block aging & adjacent rock breaking');
 
   // 14. Quadratic-velocity soft-drop capped at terminal velocity (no snapping) & release guard
   {
@@ -1006,7 +979,7 @@ async function run() {
     };
 
     // Non-matching turn ticks countdown from 5 -> 4
-    bq.pendingEndOfTurnLock = { newCellObjs: new Set() };
+    bq.pendingEndOfTurnLock = true;
     bq._applyEndOfTurnPenalties();
     assert.equal(bq.activeQuest.piecesLeft, 4, 'Quest counts down 1 per dropped piece (5 -> 4)');
 

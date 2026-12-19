@@ -92,16 +92,6 @@ export const PIECE_PALETTES = {
     text: '#222324',
     textShadow: '#929290',
   },
-  ROTTEN: {
-    id: 'ROTTEN',
-    base: '#686244',
-    light: '#87805c',
-    highlight: '#a69e74',
-    dark: '#47422d',
-    shadow: '#2b281a',
-    text: '#f2ecc4',
-    textShadow: '#2b281a',
-  },
   WILDCARD: {
     id: 'WILDCARD',
     base: '#ffd000',

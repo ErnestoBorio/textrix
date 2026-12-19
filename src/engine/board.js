@@ -34,8 +34,6 @@ import {
   WORDS_PER_LEVEL,
   MIN_WORD_LEN,
   MAX_WORD_LEN,
-  TILE_AGE_ROTTEN,
-  TILE_AGE_STONE,
   QUEST_FIRST_AFTER_PIECES,
   QUEST_COOLDOWN_PIECES,
 } from '../config.js';
@@ -129,7 +127,7 @@ export class Board {
     this.dangerActive = false;
     this.boardTime = 0;
     this.playTime = 0; // active gameplay seconds (used for progressive speed ramp)
-    this.pendingEndOfTurnLock = null; // { newCellObjs: Set<object> }
+    this.pendingEndOfTurnLock = false; // set when a piece locks; end-of-turn work runs after clears & cascades
 
     // 5-piece arcade bonus quests (1P local, or delegated to VersusManager in 2P)
     this.questsEnabled = this.callbacks.questsEnabled !== false;
@@ -188,8 +186,6 @@ export class Board {
           colorId: this.bag.drawColor(),
           type: 'normal',
           cursed: false,
-          age: 0,
-          rotten: false,
         };
       }
     }
@@ -268,7 +264,7 @@ export class Board {
   _queueGameOverWipe() {
     this.state = 'gameover';
     this.activePiece = null;
-    this.pendingEndOfTurnLock = null;
+    this.pendingEndOfTurnLock = false;
     this.pendingClear = null;
     this.fallingBlocks = [];
 
@@ -409,8 +405,6 @@ export class Board {
           colorId: 'CURSED',
           type: 'normal',
           cursed: true,
-          age: 0,
-          rotten: false,
         };
       }
       this.grid.push(row);
@@ -545,7 +539,6 @@ export class Board {
 
     const gridRow = Math.round(p.y / TILE);
     const lockedCells = new Set();
-    const newCellObjs = new Set();
     let toppedOut = false;
 
     for (const cell of p.cells) {
@@ -561,20 +554,17 @@ export class Board {
           colorId: cell.cursed ? 'CURSED' : (cell.colorId || p.type),
           type: cell.wildcard ? 'wildcard' : 'normal',
           cursed: cell.cursed,
-          age: 0,
-          rotten: false,
           landShake: p.landShake || 0,
         };
         this.grid[r][c] = placed;
         lockedCells.add(cellKey(r, c));
-        newCellObjs.add(placed);
       }
     }
 
     this.lettersFallen += p.cells.length;
 
     this.activePiece = null;
-    this.pendingEndOfTurnLock = { newCellObjs };
+    this.pendingEndOfTurnLock = true;
     this._emitSfx('lock');
 
     if (toppedOut) {
@@ -588,37 +578,12 @@ export class Board {
 
   /**
    * Runs once after a piece lock finishes any word clears & cascades:
-   * Ages all previously placed normal tiles (+1 turn: 40 -> half-rotten, 50 -> stone).
-   * Completing a full row without words is completely neutral (neither clears nor petrifies).
+   * Lowers the danger bar as letters fall and advances the bonus quest countdown.
+   * Completing a full row without words is completely neutral (it does not clear).
    */
   _applyEndOfTurnPenalties() {
-    const info = this.pendingEndOfTurnLock;
-    if (!info) return;
-    this.pendingEndOfTurnLock = null;
-
-    let anyPetrified = false;
-
-    // Age previously placed tiles (exempting newly landed tile & wildcards)
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const cell = this.grid[r][c];
-        if (!cell || cell.type !== 'normal' || info.newCellObjs.has(cell)) continue;
-        cell.age = (cell.age || 0) + 1;
-
-        if (cell.age >= TILE_AGE_STONE) {
-          this._petrifyCell(r, c);
-          anyPetrified = true;
-        } else if (cell.age >= TILE_AGE_ROTTEN && !cell.rotten) {
-          cell.rotten = true;
-          cell.colorId = 'ROTTEN';
-          this._spawnSparks((c + 0.5) * TILE, (r + 0.5) * TILE, '#a69e74', 3);
-        }
-      }
-    }
-
-    if (anyPetrified) {
-      this._emitSfx('petrify');
-    }
+    if (!this.pendingEndOfTurnLock) return;
+    this.pendingEndOfTurnLock = false;
 
     // Progressively lower the danger bar by 1 row every DANGER_DROP_EVERY_LETTERS fallen pieces
     const targetDangerRow = Math.min(
@@ -650,19 +615,6 @@ export class Board {
         }
       }
     }
-  }
-
-  _petrifyCell(r, c) {
-    this.grid[r][c] = {
-      letter: '#',
-      colorId: 'GARBAGE',
-      type: 'garbage',
-      cursed: false,
-      age: TILE_AGE_STONE,
-      rotten: false,
-      stoneVariant: Math.floor(Math.random() * 4),
-    };
-    this._spawnSparks((c + 0.5) * TILE, (r + 0.5) * TILE, '#929290', 4);
   }
 
   _evaluateAfterChange(activeCells) {

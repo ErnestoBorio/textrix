@@ -10,8 +10,6 @@ function cell(letter, colorId, extra = {}) {
     colorId,
     type: 'normal',
     cursed: false,
-    age: 0,
-    rotten: false,
     ...extra,
   };
 }
@@ -280,9 +278,9 @@ export class TutorialController {
         title: 'WORDS & CHAINS',
         lines: [
           'SPELL 3-9 LETTER WORDS',
-          'IN ALL 8 DIRECTIONS:',
-          'ACROSS, DOWN, DIAGONAL',
-          'OR BACKWARDS!',
+          'ACROSS (LEFT TO RIGHT)',
+          'OR DOWN (TOP TO BOTTOM).',
+          'CLEARS MAKE CHAINS!',
         ],
         spotlights: [cellRect(17, 1, 3, 4, 3)],
         balloon: { x: 44, y: 34, w: 232, dir: 'down', tx: BOARD_X + 2.5 * TILE, ty: BOARD_Y + 17 * TILE - 3 },
@@ -316,28 +314,28 @@ export class TutorialController {
         title: 'BONUSES & COMBOS',
         lines: [
           'SAME COLOR: x3 SCORE!',
-          'DIAGONAL / BACKWARD: x2',
+          '3 SAME LETTERS CLEAR TOO',
           '2+ WORDS AT ONCE: x2',
           'RARE LETTERS PAY MORE!',
         ],
-        spotlights: [cellRect(16, 2, 4, 4, 3)],
-        balloon: { x: 42, y: 24, w: 236, dir: 'down', tx: BOARD_X + 3.5 * TILE, ty: BOARD_Y + 16 * TILE - 3 },
+        spotlights: [cellRect(19, 2, 1, 3, 3)],
+        balloon: { x: 42, y: 24, w: 236, dir: 'down', tx: BOARD_X + 3.5 * TILE, ty: BOARD_Y + 19 * TILE - 3 },
         setup: (b) => {
           populateBaseRows(b.grid, [
-            [['R', 'L'], ['P', 'T'], ['S', 'I'], ['M', 'Z'], ['E', 'O'], ['N', 'S'], ['D', 'J'], ['B', 'L']],
-            [['L', 'O'], ['B', 'S'], ['R', 'J'], ['U', 'I'], ['P', 'Z'], ['T', 'O'], null, null],
-            [null, null, ['O', 'L'], ['A', 'T'], ['N', 'I'], null, null, null],
+            [['R', 'L'], ['P', 'T'], ['S', 'I'], ['U', 'I'], ['N', 'I'], ['E', 'O'], ['D', 'J'], ['B', 'L']],
+            [['L', 'O'], ['B', 'S'], ['R', 'J'], ['O', 'Z'], ['P', 'Z'], ['T', 'O'], null, null],
+            [null, null, ['O', 'L'], ['A', 'T'], ['K', 'S'], null, null, null],
           ]);
           b.state = 'clearing';
           b.pendingClear = {
-            clearSet: new Set(['19,2', '18,3', '17,4']),
+            clearSet: new Set(['19,2', '19,3', '19,4']),
             blastSet: new Set(),
           };
           b.popups = [{
-            text: 'SUN +180',
-            subtext: 'DIAG x2 COLOR x3',
-            x: 4 * TILE,
-            y: 14 * TILE,
+            text: 'SUN +90',
+            subtext: 'COLOR x3',
+            x: 3.5 * TILE,
+            y: 15 * TILE,
             h: 19,
             vy: 0,
             age: 0.2,
@@ -439,14 +437,14 @@ export class TutorialController {
         },
       },
 
-      // 9. Aging & Granite Stones
+      // 9. Rocks (2P Versus)
       {
-        title: 'AGING & STONES',
+        title: 'ROCKS (2P VERSUS)',
         lines: [
-          'OLD BLOCKS SLOWLY',
-          'PETRIFY (NO COLOR BONUS)',
-          'INTO STONE. MATCH NEXT',
-          'TO STONES TO SHATTER!',
+          'LONG WORDS & CHAINS',
+          'SEND ROCK ROWS TO YOUR',
+          'RIVAL. MATCH NEXT TO A',
+          'ROCK TO SHATTER IT!',
         ],
         spotlights: [cellRect(18, 1, 2, 5, 3)],
         balloon: { x: 40, y: 36, w: 240, dir: 'down', tx: BOARD_X + 3.5 * TILE, ty: BOARD_Y + 18 * TILE - 3 },
@@ -454,7 +452,7 @@ export class TutorialController {
           populateBaseRows(b.grid, [
             [
               ['M', 'J'],
-              ['R', 'ROTTEN', { age: 42, rotten: true }],
+              ['R', 'L'],
               ['#', 'GARBAGE', { type: 'garbage', stoneVariant: 1 }],
               ['C', 'I'],
               ['A', 'O'],
