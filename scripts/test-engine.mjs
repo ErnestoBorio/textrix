@@ -11,6 +11,7 @@ import {
   DANGER_ALERT_ROWS,
   SOFT_DROP_MAX_SPEED,
   MULT_SAME_COLOR,
+  NEXT_QUEUE_SIZE,
 } from '../src/config.js';
 import { LANGUAGES } from '../src/data/languages.js';
 import { loadDictionary } from '../src/engine/dictionary.js';
@@ -738,30 +739,22 @@ async function run() {
   }
   console.log('PASS: Descending danger bar (row 3 -> 11), alert/siren & post-cascade Game Over');
 
-  // 16. Surprise rare wildcard (*): never shown in queue, morphs on spawn, matches any letter
+  // 16. Wildcards (*) show up in the queue as soon as they're dealt, and match any letter
   {
     const sfxLog = [];
     const board = new Board(0, LANGUAGES.en, en.words, { onSfx: (name) => sfxLog.push(name) });
-    // Even with a queued wildcard reward, the upcoming queue must NEVER reveal '*'
+    // An earned wildcard goes on the next piece that enters the queue
     board.bag.queueWildcard(1);
-    board._fillNextQueue();
-    for (const qPiece of board.nextQueue) {
-      for (const c of qPiece.cells) {
-        assert.notEqual(c.letter, '*', 'Upcoming queue must never spoil wildcard (*)');
-        assert.equal(c.wildcard, false);
-      }
-    }
-
-    // Spawning suddenly transforms one cell of the next piece into '*', preserving its specific piece color
-    const expectedColors = board.nextQueue[0].cells.map((c) => c.colorId);
     board._spawnPiece();
-    const wildCells = board.activePiece.cells.filter((c) => c.letter === '*');
-    assert.equal(wildCells.length, 1, 'Exactly one cell of the spawning piece morphed into *');
+    const newest = board.nextQueue[board.nextQueue.length - 1];
+    const wildCells = newest.cells.filter((c) => c.letter === '*');
+    assert.equal(wildCells.length, 1, 'Exactly one cell of the newly queued piece is *');
     assert.equal(wildCells[0].wildcard, true);
-    assert.ok(expectedColors.includes(wildCells[0].colorId), 'Wildcard * preserves its specific block color');
-    assert.notEqual(wildCells[0].colorId, 'WILDCARD', 'Wildcard * does not overwrite color with generic WILDCARD');
-    assert.equal(board.activePiece.wildcardMorph, 1.0, 'Golden morph flash triggers on spawn');
-    assert.ok(sfxLog.includes('wildcard'), 'Wildcard prize SFX plays on spawn');
+    assert.notEqual(wildCells[0].colorId, 'WILDCARD', 'Wildcard * keeps its block color');
+    assert.ok(sfxLog.includes('wildcard'), 'Wildcard SFX plays when it enters the queue');
+    // It reaches play unchanged
+    for (let i = 0; i < NEXT_QUEUE_SIZE; i++) board._spawnPiece();
+    assert.ok(board.activePiece.cells.some((c) => c.letter === '*'), 'The * piece is played as previewed');
 
     // 4-letter and 5-letter direct matches earn a wildcard (*)
     const g4 = emptyGrid();
@@ -787,20 +780,18 @@ async function run() {
     const resCascade5 = evaluateBoard(g5, new Set(['19,2']), en.words, LANGUAGES.en, 1, 2);
     assert.equal(resCascade5.earnedWildcard, false, 'Cascading match does NOT award a *');
 
-    // Over many spawns, rare prize wildcards appear occasionally without ever leaking into nextQueue
+    // Over many spawns, random wildcards appear occasionally, and the queue shows them first
     let wildSpawns = 0;
     for (let i = 0; i < 400; i++) {
-      for (const qPiece of board.nextQueue) {
-        for (const c of qPiece.cells) {
-          assert.notEqual(c.letter, '*', 'Queue never contains * across repeated spawns');
-        }
-      }
+      const previewedWild = board.nextQueue[0].cells.some((c) => c.letter === '*');
       board._spawnPiece();
-      if (board.activePiece.cells.some((c) => c.letter === '*')) wildSpawns++;
+      const spawnedWild = board.activePiece.cells.some((c) => c.letter === '*');
+      assert.equal(spawnedWild, previewedWild, 'A piece spawns exactly as previewed');
+      if (spawnedWild) wildSpawns++;
     }
-    assert.ok(wildSpawns >= 2 && wildSpawns <= 35, `Expected rare surprise wildcards (got ${wildSpawns}/400 spawns)`);
+    assert.ok(wildSpawns >= 2 && wildSpawns <= 35, `Expected rare wildcards (got ${wildSpawns}/400 spawns)`);
   }
-  console.log('PASS: Rare surprise wildcard (*) hidden from queue & morphs on spawn');
+  console.log('PASS: Wildcards (*) previewed in the queue & match any letter');
 
   // 19. Productive 2-letter bigrams & board-aware 4-letter finisher dealing across all 4 languages
   {

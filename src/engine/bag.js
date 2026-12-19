@@ -386,7 +386,7 @@ export class PieceBag {
       }
     }
 
-    // Wildcards (*) are never previewed in the upcoming queue; Board morphs a cell on spawn.
+    // Board turns a cell into a wildcard (*) as the piece enters the queue.
     return {
       type: topColor,
       size: 2,

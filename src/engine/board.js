@@ -130,8 +130,35 @@ export class Board {
 
   _fillNextQueue() {
     while (this.nextQueue.length < NEXT_QUEUE_SIZE) {
-      this.nextQueue.push(this.bag.nextPiece(this.grid));
+      const piece = this.bag.nextPiece(this.grid);
+      this._maybeAddWildcard(piece);
+      this.nextQueue.push(piece);
     }
+  }
+
+  // Wildcards (*) go on pieces as they enter the queue, so the player sees them coming.
+  _maybeAddWildcard(piece) {
+    this.piecesSinceWildcard++;
+    const earnedWildcard = this.bag.consumePendingWildcard();
+    const randomWildcard =
+      !earnedWildcard &&
+      !piece.isCursed &&
+      this.piecesSpawned >= WILDCARD_MIN_PIECES &&
+      this.piecesSinceWildcard >= WILDCARD_COOLDOWN_PIECES &&
+      Math.random() < WILDCARD_PRIZE_CHANCE;
+    if (!earnedWildcard && !randomWildcard) return;
+
+    this.piecesSinceWildcard = 0;
+    const cell = piece.cells[piece.cells.length > 1 ? (Math.random() < 0.5 ? 0 : 1) : 0];
+    cell.letter = '*';
+    // Keep the block's specific color so * counts toward same-color words
+    if (!cell.colorId || cell.colorId === 'CURSED') {
+      cell.colorId = this.bag.drawColor();
+    }
+    cell.wildcard = true;
+    cell.cursed = false;
+    piece.isCursed = false;
+    this._emitSfx('wildcard');
   }
 
   /**
@@ -306,30 +333,6 @@ export class Board {
     }
 
     this.piecesSpawned++;
-    this.piecesSinceWildcard++;
-
-    // Surprise wildcard (*) prize: never shown in the queue; suddenly morphs one letter on spawn
-    const earnedWildcard = this.bag.consumePendingWildcard();
-    const randomWildcard =
-      !earnedWildcard &&
-      !next.isCursed &&
-      this.piecesSpawned >= WILDCARD_MIN_PIECES &&
-      this.piecesSinceWildcard >= WILDCARD_COOLDOWN_PIECES &&
-      Math.random() < WILDCARD_PRIZE_CHANCE;
-
-    let morphedCell = null;
-    if (earnedWildcard || randomWildcard) {
-      this.piecesSinceWildcard = 0;
-      const pickIdx = next.cells.length > 1 ? (Math.random() < 0.5 ? 0 : 1) : 0;
-      morphedCell = next.cells[pickIdx];
-      morphedCell.letter = '*';
-      // Keep the block's specific color so * counts toward same-color words
-      if (!morphedCell.colorId || morphedCell.colorId === 'CURSED') {
-        morphedCell.colorId = this.bag.drawColor();
-      }
-      morphedCell.wildcard = true;
-      morphedCell.cursed = false;
-    }
 
     this.activePiece = {
       type: next.type,
@@ -338,24 +341,18 @@ export class Board {
       x: spawnX,
       y: spawnY,
       cells: next.cells,
-      isCursed: next.isCursed && !morphedCell,
+      isCursed: next.isCursed,
       grounded: false,
       lockTimer: 0,
       lockResets: 0,
       softDropHoldTime: 0,
       rotAnim: 0,
       rotFromOffsets: null,
-      wildcardMorph: morphedCell ? 1.0 : 0,
+      wildcardMorph: 0,
       landShake: 0,
     };
 
-    if (morphedCell) {
-      const mx = (spawnX + morphedCell.dx + 0.5) * TILE;
-      const my = (morphedCell.dy + 0.5) * TILE;
-      this._spawnSparks(mx, my, '#ffd000', 8);
-      this._spawnSparks(mx, my, '#ffffff', 5);
-      this._emitSfx('wildcard');
-    } else if (next.isCursed) {
+    if (next.isCursed) {
       this.incomingCurseNotice = 1.6;
       this._addPopup('CURSE!', 'RARE TILE', (spawnX + 0.5) * TILE, 18, '#ff78b8');
       this._emitSfx('curse');
