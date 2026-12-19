@@ -976,12 +976,16 @@ export class Renderer {
     // hazard panel in the middle.
     const trayY = 29;
     this._drawPanel(hudX, trayY, hudW, TILE * 2 + 8, '#32416b', '#080c17');
-    const edge = 7;
-    this._drawUpcomingStrip(boards[0], hudX, trayY, hudW, null, 'left', { panel: false, sidePanel: false, nextX: hudX + edge });
-    this._drawUpcomingStrip(boards[1], hudX, trayY, hudW, null, 'right', { panel: false, sidePanel: false, nextX: hudX + hudW - edge - TILE });
-    // Hatch frames end at nextX + 63 (left) and start at nextX - 52 (right)
-    const gapL = hudX + edge + 63 + 2;
-    const gapR = hudX + hudW - edge - TILE - 52 - 2;
+    // Same spacing as the 1P tray: pieces 6px apart, ~4px of air around each hatch
+    const q = { panel: false, sidePanel: false, margin: 4, gap: 6, hatchShift: 2 };
+    const nextL = hudX + q.margin;
+    const nextR = hudX + hudW - q.margin - TILE;
+    this._drawUpcomingStrip(boards[0], hudX, trayY, hudW, null, 'left', { ...q, nextX: nextL });
+    this._drawUpcomingStrip(boards[1], hudX, trayY, hudW, null, 'right', { ...q, nextX: nextR });
+    // Hatch opening starts at slot NEXT_QUEUE_SIZE - 1 + shift; its frame adds 3px a side
+    const span = NEXT_QUEUE_SIZE * (TILE + q.gap) - 1 + q.hatchShift;
+    const gapL = nextL + span + TILE + 2 + 3 + 4;
+    const gapR = nextR - span - 2 - 3 - 4;
     const anyOpen = (boards[0].queueSlide || 0) > 0 || (boards[1].queueSlide || 0) > 0;
     this._drawHazardPanel(gapL, trayY + 3, gapR - gapL, TILE * 2 + 2, 1, anyOpen);
 
