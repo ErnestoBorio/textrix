@@ -434,14 +434,16 @@ export class Renderer {
     ctx.clip();
 
     // Hatch the pieces come out of, at the slot just past the last queued piece
-    const hatchX = slotX(NEXT_QUEUE_SIZE) - 1;
+    // opts.hatchShift pushes the hatch further from the queue (1P has room to spare)
+    const hatchX = slotX(NEXT_QUEUE_SIZE) - 1 + (opts.hatchShift || 0) * (align === 'left' ? 1 : -1);
     this._drawHatchBack(hatchX, tileY - 1);
     // Doors and frame go under the pieces, so a new piece slides out over the frame
-    this._drawHatchFront(hatchX, tileY - 1, slide, align === 'left' ? 1 : -1, opts.sidePanel !== false);
+    this._drawHatchFront(hatchX, tileY - 1, slide, align === 'left' ? 1 : -1, opts.sidePanel !== false, opts.panelGap ?? 1);
 
     for (let i = 0; i < count; i++) {
       const piece = queue[i];
-      const fromX = slotX(i + 1);
+      // The newest piece comes out of the hatch opening
+      const fromX = i === count - 1 ? hatchX + 1 : slotX(i + 1);
       const toX = slotX(i);
       const tx = Math.round(toX + (fromX - toX) * slide);
 
@@ -471,7 +473,7 @@ export class Renderer {
 
   // Metal frame, shutter doors, hazard panel and lamp, drawn over the pieces.
   // `slide` goes 1 -> 0 while a new piece comes out; `dir` is 1 when pieces move left.
-  _drawHatchFront(x, y, slide, dir, sidePanel = true) {
+  _drawHatchFront(x, y, slide, dir, sidePanel = true, panelGap = 1) {
     const ctx = this.ctx;
     const w = TILE + 2;
     const h = TILE * 2 + 2;
@@ -513,7 +515,7 @@ export class Renderer {
     if (!sidePanel) return;
 
     // Hazard-striped side panel past the hatch, with a lamp on top
-    this._drawHazardPanel(dir > 0 ? x + w + 4 : fx - 12, y, 11, h, dir, open > 0);
+    this._drawHazardPanel(dir > 0 ? x + w + 3 + panelGap : fx - 11 - panelGap, y, 11, h, dir, open > 0);
   }
 
   // Black-and-yellow striped panel with a status lamp on top. `y`/`h` match the hatch.
@@ -893,7 +895,7 @@ export class Renderer {
     this._drawPlayfield(board, boardX, 10, meta.paused);
 
     // Upcoming 2-block vertical pieces strip above the right HUD frame (y: 8..38, flush with playfield top border)
-    this._drawUpcomingStrip(board, rx, 8, 88);
+    this._drawUpcomingStrip(board, rx, 8, 88, null, 'left', { hatchShift: 2, panelGap: 3 });
 
     // Right HUD panel starts below the 30px upcoming strip (x: 218..306, y: 43..232, flush with playfield bottom border)
     this._drawPanel(rx, 43, 88, 189);
