@@ -537,11 +537,13 @@ export class Renderer {
     ctx.fillRect(px, y + h + 1, pw, 1);
     // Lamp: green while a hatch is open, slow red blink when idle
     const lit = open || Math.floor(this.time * 1.5) % 2 === 0;
-    const lx = px + Math.floor((pw - 5) / 2);
+    // Match the lamp's width parity to the panel's so it sits exactly centered
+    const lw = pw % 2 === 0 ? 6 : 5;
+    const lx = px + (pw - lw) / 2;
     ctx.fillStyle = '#2a2f40';
-    ctx.fillRect(lx, y - 1, 5, 6);
+    ctx.fillRect(lx, y - 1, lw, 6);
     ctx.fillStyle = open ? '#a8ff78' : (lit ? '#ff5c6c' : '#5a1f28');
-    ctx.fillRect(lx + 1, y, 3, 4);
+    ctx.fillRect(lx + 1, y, lw - 2, 4);
     if (lit) {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(lx + 1, y, 1, 1);
