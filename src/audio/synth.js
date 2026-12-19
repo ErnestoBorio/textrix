@@ -750,8 +750,8 @@ export class RetroAudio {
         this._noise(0.12, 0.18);
         this._tone(110, 'square', 0.12, 0.22, 0, 65);
         break;
-      case 'petrify':
-        // Heavy stony crunch when blocks petrify into stone
+      case 'rockBreak':
+        // Heavy stony crunch when a word breaks rock blocks
         this._noise(0.15, 0.22);
         this._tone(135, 'sawtooth', 0.14, 0.22, 0, 58);
         this._tone(95, 'triangle', 0.16, 0.24, 0.04, 48);

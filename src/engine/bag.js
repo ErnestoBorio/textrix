@@ -1,4 +1,4 @@
-import { PIECE_TYPES } from '../data/tetrominos.js';
+import { PIECE_TYPES } from '../data/palettes.js';
 
 import { FINISHER_BIAS_CHANCE, BIGRAM_PAIR_CHANCE } from '../config.js';
 

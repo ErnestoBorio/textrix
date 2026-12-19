@@ -6,7 +6,7 @@ import {
   FONT_GRID_ROWS,
   FONT_BITMAP_B64,
 } from '../data/font8x8.js';
-import { PIECE_PALETTES } from '../data/tetrominos.js';
+import { PIECE_PALETTES } from '../data/palettes.js';
 import { SPRITE_MASKS } from '../data/generated-sprites.js';
 import { TITLE_TILE_SIZE, TITLE_TILE_COUNT, TITLE_STRIP_PNG_B64 } from '../data/generated-title.js';
 

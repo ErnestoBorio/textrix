@@ -11,7 +11,7 @@ import {
   CANVAS_2P_H,
   NEXT_QUEUE_SIZE,
 } from '../config.js';
-import { PIECE_TYPES } from '../data/tetrominos.js';
+import { PIECE_TYPES } from '../data/palettes.js';
 import { LANGUAGES, LANGUAGE_ORDER, ENABLED_LANGUAGES } from '../data/languages.js';
 import { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText, drawMicroText, drawLanguageFlag } from './sprites.js';
 import { VERSION } from '../version.js';
@@ -264,17 +264,6 @@ export class Renderer {
       return this.sprites.getBlockSprite(colorId, cell.letter);
     };
 
-    const drawMorphGlow = (cell, dx, dy, size) => {
-      if (!cell.wildcard || !p.wildcardMorph || p.wildcardMorph <= 0) return;
-      const m = p.wildcardMorph;
-      // Bright white-gold transformation flash fading out cleanly
-      ctx.fillStyle = `rgba(255, 248, 190, ${(m * 0.65).toFixed(2)})`;
-      ctx.fillRect(dx, dy, size, size);
-      // Expanding golden prize rim around the transformed * cell
-      ctx.strokeStyle = `rgba(255, 224, 64, ${m.toFixed(2)})`;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(dx - 0.5, dy - 0.5, size + 1, size + 1);
-    };
 
     // Brief damped impact shake (<= 1px) when a fast-falling piece collides with the floor or stack
     let landSx = 0;
@@ -289,7 +278,6 @@ export class Renderer {
         const dx = ox + (p.x + cell.dx) * TILE + landSx;
         const dy = oy + py + cell.dy * TILE;
         ctx.drawImage(cellSprite(cell), dx, dy);
-        drawMorphGlow(cell, dx, dy, TILE);
       }
       return;
     }
@@ -309,7 +297,6 @@ export class Renderer {
       const dx = Math.round(ox + (p.x + curDx) * TILE) + landSx;
       const dy = Math.round(oy + p.y + curDy * TILE);
       ctx.drawImage(cellSprite(cell), dx, dy);
-      drawMorphGlow(cell, dx, dy, TILE);
     }
   }
 

@@ -24,7 +24,6 @@ import {
   CLEAR_FLASH_DURATION,
   CASCADE_FALL_SPEED,
   ROT_ANIM_DURATION,
-  WILDCARD_MORPH_DURATION,
   POPUP_DURATION,
   WILDCARD_PRIZE_CHANCE,
   WILDCARD_MIN_PIECES,
@@ -348,7 +347,6 @@ export class Board {
       softDropHoldTime: 0,
       rotAnim: 0,
       rotFromOffsets: null,
-      wildcardMorph: 0,
       landShake: 0,
     };
 
@@ -658,7 +656,7 @@ export class Board {
       this._emitSfx('blast');
       this.shakeTimer = 0.24;
     } else if (result.brokenRockSet && result.brokenRockSet.size > 0) {
-      this._emitSfx('petrify');
+      this._emitSfx('rockBreak');
       this.shakeTimer = Math.max(this.shakeTimer, 0.14);
     }
 
@@ -803,9 +801,6 @@ export class Board {
     }
     if (this.activePiece && this.activePiece.rotAnim > 0) {
       this.activePiece.rotAnim = Math.max(0, this.activePiece.rotAnim - dt / ROT_ANIM_DURATION);
-    }
-    if (this.activePiece && this.activePiece.wildcardMorph > 0) {
-      this.activePiece.wildcardMorph = Math.max(0, this.activePiece.wildcardMorph - dt / WILDCARD_MORPH_DURATION);
     }
     if (this.activePiece && this.activePiece.landShake > 0) {
       this.activePiece.landShake = Math.max(0, this.activePiece.landShake - dt / 0.16);

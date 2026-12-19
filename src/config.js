@@ -42,7 +42,6 @@ export const ARR_INTERVAL = 0.048;          // Auto Repeat Rate (horizontal hold
 export const CLEAR_FLASH_DURATION = 0.48;   // Highlight matched words
 export const CASCADE_FALL_SPEED = 240;      // Column gravity drop speed (px/s)
 export const ROT_ANIM_DURATION = 0.11;      // Smooth 90-deg CW rotation animation when pressing Up (s)
-export const WILDCARD_MORPH_DURATION = 0.42; // Golden flash when a spawning letter turns into * (s)
 export const POPUP_DURATION = 2.35;         // Floating word/score popup lifetime
 
 // Rare surprise wildcard (*) prize tuning (never shown in queue; morphs on spawn)
