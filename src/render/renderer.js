@@ -720,7 +720,7 @@ export class Renderer {
         current: menuState.mode,
         options: [
           { label: '1 PLAYER', value: 1 },
-          { label: '2 PLAYER VS', value: 2, disabled: !menuState.twoPlayerAllowed },
+          { label: '2 PLAYER VS', value: 2 },
         ],
       },
       {
