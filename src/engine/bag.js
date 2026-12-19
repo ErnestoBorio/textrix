@@ -1,7 +1,8 @@
 import { PIECE_TYPES } from '../data/tetrominos.js';
 
-const FINISHER_BIAS_CHANCE = 0.28; // ~28% chance to deal a 2-letter piece that can finish a 4-letter word on the board
-const BIGRAM_PAIR_CHANCE = 0.38;   // ~38% of remaining pieces use productive 2-letter syllables from the language's 4-letter words
+import { FINISHER_BIAS_CHANCE, BIGRAM_PAIR_CHANCE } from '../config.js';
+
+const FINISHER_MAX_LEN = 5; // longest word the helper tries to complete
 
 // Cached per dictionary Set so 2P VS and rematches share the index at zero extra cost
 const dictIndexCache = new WeakMap();
@@ -45,7 +46,16 @@ function getFourLetterIndex(dictionarySet) {
     .slice(0, 120);
 
   const commonBigrams = ranked.map(([pair]) => pair);
-  cached = { prefixToSuffixes, suffixToPrefixes, commonBigrams };
+
+  // Short words by length, for matching board patterns like "CA_" or "_?TS"
+  const wordsByLength = new Map();
+  for (const w of dictionarySet) {
+    if (w.length < 3 || w.length > FINISHER_MAX_LEN) continue;
+    if (!wordsByLength.has(w.length)) wordsByLength.set(w.length, []);
+    wordsByLength.get(w.length).push(w);
+  }
+
+  cached = { prefixToSuffixes, suffixToPrefixes, commonBigrams, wordsByLength };
   dictIndexCache.set(dictionarySet, cached);
   return cached;
 }
@@ -54,11 +64,32 @@ function isRealLetterCell(cell) {
   return Boolean(cell && cell.type !== 'garbage' && cell.letter && cell.letter !== '*');
 }
 
-function isColumnClearAbove(grid, row, col) {
-  for (let r = 0; r <= row; r++) {
-    if (grid[r][col] !== null) return false;
+function columnTop(grid, col) {
+  for (let r = 0; r < grid.length; r++) {
+    if (grid[r][col] !== null) return r;
   }
-  return true;
+  return grid.length;
+}
+
+/**
+ * Every spot a 2-block piece can be hard-dropped to: vertical in each column,
+ * horizontal across each pair of columns. Returns the two target cells.
+ */
+function dropPlacements(grid) {
+  const rows = grid.length;
+  const cols = grid[0].length;
+  const tops = [];
+  for (let c = 0; c < cols; c++) tops.push(columnTop(grid, c));
+  const out = [];
+  for (let c = 0; c < cols; c++) {
+    const t = tops[c];
+    if (t >= 2) out.push([[t - 2, c], [t - 1, c]]);
+  }
+  for (let c = 0; c < cols - 1; c++) {
+    const land = Math.min(tops[c], tops[c + 1]) - 1;
+    if (land >= 0 && land < rows) out.push([[land, c], [land, c + 1]]);
+  }
+  return out;
 }
 
 function shuffle(arr) {
@@ -215,8 +246,9 @@ export class PieceBag {
   }
 
   /**
-   * Scans the exposed surface of `grid` for open 2-letter stems (vertical or horizontal)
-   * and returns a 2-letter pair that completes a real 4-letter word in one drop, or null.
+   * Tries every drop spot on `grid` and returns a 2-letter pair (top/left first)
+   * whose letters would complete a real 3..5-letter word there, or null.
+   * When only one of the two blocks is needed, the other gets a normal letter.
    */
   _pickBoardFinisherPair(grid) {
     const idx = this.fourLetterIndex;
@@ -225,55 +257,47 @@ export class PieceBag {
     const cols = grid[0].length;
     const candidates = [];
 
-    // 1. Vertical column-top stems: dropping a 2-letter vertical piece on top completes 4 letters
-    for (let c = 0; c < cols; c++) {
-      let topR = -1;
-      for (let r = 0; r < rows; r++) {
-        if (grid[r][c] !== null) {
-          topR = r;
-          break;
-        }
+    for (const placement of dropPlacements(grid)) {
+      const placed = new Map(placement.map(([r, c], i) => [`${r},${c}`, i]));
+      // Lines through the placed cells: their row and their column(s)
+      const lines = new Set();
+      for (const [r, c] of placement) {
+        lines.add(`H${r}`);
+        lines.add(`V${c}`);
       }
-      if (topR >= 2 && topR <= rows - 2) {
-        const a = grid[topR][c];
-        const b = grid[topR + 1][c];
-        if (isRealLetterCell(a) && isRealLetterCell(b)) {
-          const downStem = a.letter + b.letter;
-          const pres = idx.suffixToPrefixes.get(downStem);
-          if (pres) {
-            for (let k = 0; k < Math.min(4, pres.length); k++) {
-              candidates.push(pres[Math.floor(Math.random() * pres.length)]);
-            }
-          }
+      for (const line of lines) {
+        const isH = line[0] === 'H';
+        const fixed = Number(line.slice(1));
+        const len = isH ? cols : rows;
+        // Pattern along the line: letter, '#' (blocked / empty), or slot index 0/1
+        const cells = [];
+        for (let i = 0; i < len; i++) {
+          const r = isH ? fixed : i;
+          const c = isH ? i : fixed;
+          const slot = placed.get(`${r},${c}`);
+          if (slot !== undefined) cells.push(slot);
+          else if (isRealLetterCell(grid[r][c])) cells.push(grid[r][c].letter);
+          else cells.push('#');
         }
-      }
-    }
-
-    // 2. Horizontal exposed stems: 2 adjacent letters with 2 reachable open slots on left or right
-    for (let r = 2; r < rows; r++) {
-      for (let c = 0; c < cols - 1; c++) {
-        const a = grid[r][c];
-        const b = grid[r][c + 1];
-        if (!isRealLetterCell(a) || !isRealLetterCell(b)) continue;
-
-        const stem = a.letter + b.letter;
-
-        // Open right side (c+2, c+3) reachable from above
-        if (c + 3 < cols && isColumnClearAbove(grid, r, c + 2) && isColumnClearAbove(grid, r, c + 3)) {
-          const sufs = idx.prefixToSuffixes.get(stem);
-          if (sufs) {
-            for (let k = 0; k < Math.min(4, sufs.length); k++) {
-              candidates.push(sufs[Math.floor(Math.random() * sufs.length)]);
-            }
-          }
-        }
-
-        // Open left side (c-2, c-1) reachable from above
-        if (c - 2 >= 0 && isColumnClearAbove(grid, r, c - 2) && isColumnClearAbove(grid, r, c - 1)) {
-          const pres = idx.suffixToPrefixes.get(stem);
-          if (pres) {
-            for (let k = 0; k < Math.min(4, pres.length); k++) {
-              candidates.push(pres[Math.floor(Math.random() * pres.length)]);
+        // Windows of 3..FINISHER_MAX_LEN that cover a placed cell and no gaps
+        for (let start = 0; start < len; start++) {
+          for (let wl = 3; wl <= FINISHER_MAX_LEN && start + wl <= len; wl++) {
+            const win = cells.slice(start, start + wl);
+            if (win.includes('#')) break;
+            if (!win.some((x) => x === 0 || x === 1)) continue;
+            const words = idx.wordsByLength.get(wl);
+            if (!words) continue;
+            for (const w of words) {
+              const pair = [null, null];
+              let ok = true;
+              for (let k = 0; k < wl && ok; k++) {
+                const x = win[k];
+                if (x === 0 || x === 1) {
+                  if (pair[x] && pair[x] !== w[k]) ok = false;
+                  else pair[x] = w[k];
+                } else if (x !== w[k]) ok = false;
+              }
+              if (ok) candidates.push(pair);
             }
           }
         }
@@ -281,11 +305,21 @@ export class PieceBag {
     }
 
     if (candidates.length === 0) return null;
-    const filtered = candidates.filter((p) => p !== this.lastAssistedPair);
+    const key = (p) => `${p[0] || '_'}${p[1] || '_'}`;
+    const filtered = candidates.filter((p) => key(p) !== this.lastAssistedPair);
     const pool = filtered.length > 0 ? filtered : candidates;
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    this.lastAssistedPair = pick;
-    return Math.random() < 0.5 ? [pick[0], pick[1]] : [pick[1], pick[0]];
+    this.lastAssistedPair = key(pick);
+    const out = [];
+    for (const ch of pick) {
+      if (ch) {
+        this._recordLetterStreak(ch);
+        out.push(ch);
+      } else {
+        out.push(this._drawBalancedLetter());
+      }
+    }
+    return out;
   }
 
   /**
@@ -330,15 +364,17 @@ export class PieceBag {
     } else {
       let pair = null;
       if (grid && Math.random() < FINISHER_BIAS_CHANCE) {
-        pair = this._pickBoardFinisherPair(grid);
+        pair = this._pickBoardFinisherPair(grid); // records its own letter streaks
       }
       if (!pair && Math.random() < BIGRAM_PAIR_CHANCE) {
         pair = this._pickBigramPair();
+        if (pair) {
+          this._recordLetterStreak(pair[0]);
+          this._recordLetterStreak(pair[1]);
+        }
       }
       if (pair) {
         [topLetter, bottomLetter] = pair;
-        this._recordLetterStreak(topLetter);
-        this._recordLetterStreak(bottomLetter);
       } else {
         topLetter = this._drawBalancedLetter();
         bottomLetter = this._drawBalancedLetter();

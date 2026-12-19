@@ -815,38 +815,33 @@ async function run() {
       }
     }
 
-    // Board-aware finisher: horizontal open stem "ST" on row 19 with open (2,3) -> returns a valid 4-letter suffix/prefix pair
+    // Board-aware finisher: every dealt pair must spell a word somewhere it can be dropped
     const bagEn = new PieceBag(LANGUAGES.en, en.words);
-    const gHoriz = emptyGrid();
-    gHoriz[19][0] = makeCell('S', 'I');
-    gHoriz[19][1] = makeCell('T', 'O');
-    const pairH = bagEn._pickBoardFinisherPair(gHoriz);
-    assert.ok(pairH && pairH.length === 2, 'Finds horizontal 4-letter finisher for open "ST" stem');
-    const fwdH = 'ST' + pairH[0] + pairH[1];
-    const swapH = 'ST' + pairH[1] + pairH[0];
-    const revH1 = pairH[0] + pairH[1] + 'TS';
-    const revH2 = pairH[1] + pairH[0] + 'TS';
-    assert.ok(
-      en.words.has(fwdH) || en.words.has(swapH) || en.words.has(revH1) || en.words.has(revH2),
-      `Finisher pair "${pairH.join('')}" completes a real 4-letter word with "ST"`
-    );
-
-    // Vertical column-top stem: "A" over "R" in col 4 -> completes a 4-letter word ending in "AR" or starting with "RA"
-    const gVert = emptyGrid();
-    gVert[18][4] = makeCell('A', 'I');
-    gVert[19][4] = makeCell('R', 'O');
-    const pairV = bagEn._pickBoardFinisherPair(gVert);
-    assert.ok(pairV && pairV.length === 2, 'Finds vertical 4-letter finisher for open "A/R" column stem');
-    const v1 = pairV[0] + pairV[1] + 'AR';
-    const v2 = pairV[1] + pairV[0] + 'AR';
-    const v3 = 'RA' + pairV[0] + pairV[1];
-    const v4 = 'RA' + pairV[1] + pairV[0];
-    assert.ok(
-      en.words.has(v1) || en.words.has(v2) || en.words.has(v3) || en.words.has(v4),
-      `Vertical finisher pair "${pairV.join('')}" completes a real 4-letter word with "A/R"`
-    );
+    const tops = (g, c) => { for (let r = 0; r < ROWS; r++) if (g[r][c]) return r; return ROWS; };
+    function canSpell(g, pair) {
+      const spots = [];
+      for (let c = 0; c < COLS; c++) { const t = tops(g, c); if (t >= 2) spots.push([[t - 2, c], [t - 1, c]]); }
+      for (let c = 0; c < COLS - 1; c++) { const l = Math.min(tops(g, c), tops(g, c + 1)) - 1; if (l >= 0) spots.push([[l, c], [l, c + 1]]); }
+      return spots.some((spot) => {
+        const t = g.map((row) => row.slice());
+        spot.forEach(([r, c], i) => { t[r][c] = makeCell(pair[i], 'I'); });
+        const res = evaluateBoard(t, new Set(spot.map(([r, c]) => `${r},${c}`)), en.words, LANGUAGES.en, 1, 1);
+        return res.matchedWords.length > 0;
+      });
+    }
+    const boards = [];
+    let gb = emptyGrid(); gb[19][0] = makeCell('S', 'I'); gb[19][1] = makeCell('T', 'O'); boards.push(gb);
+    gb = emptyGrid(); gb[18][4] = makeCell('A', 'I'); gb[19][4] = makeCell('R', 'O'); boards.push(gb);
+    gb = emptyGrid(); gb[19][2] = makeCell('C', 'I'); gb[19][3] = makeCell('A', 'O'); boards.push(gb);
+    for (const g of boards) {
+      for (let i = 0; i < 25; i++) {
+        const pair = bagEn._pickBoardFinisherPair(g);
+        assert.ok(pair && pair.length === 2, 'Finisher finds a pair');
+        assert.ok(canSpell(g, pair), `Finisher pair "${pair.join('')}" spells a word on the board`);
+      }
+    }
   }
-  console.log('PASS: Bigram syllable pieces & board-aware 4-letter finishers (EN/ES/PT/FR)');
+  console.log('PASS: Bigram syllable pieces & board-aware 3-5 letter finishers (EN/ES/PT/FR)');
 
   console.log('\nALL ENGINE TESTS PASSED!');
 }
