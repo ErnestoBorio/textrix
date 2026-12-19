@@ -386,7 +386,7 @@ export class Renderer {
     ctx.fillRect(ox + BOARD_W - 1, lineY, 1, TILE);
   }
 
-  _drawUpcomingStrip(board, x, y, w, label = null, align = 'left') {
+  _drawUpcomingStrip(board, x, y, w, label = null, align = 'left', opts = {}) {
     const ctx = this.ctx;
     const queue = board.nextQueue || [];
     const count = queue.length;
@@ -394,8 +394,8 @@ export class Renderer {
     const pieceH = TILE * 2;
     const stripH = pieceH + 8; // 30px tall to fit 2-block vertical pieces cleanly
 
-    // Draw tray frame
-    this._drawPanel(x, y, w, stripH, '#32416b', '#080c17');
+    // Draw tray frame (2P draws one shared tray for both queues)
+    if (opts.panel !== false) this._drawPanel(x, y, w, stripH, '#32416b', '#080c17');
 
     // Place label on the far side so the next piece sits directly beside the player's playfield
     if (label) {
@@ -409,7 +409,7 @@ export class Renderer {
     const tileY = y + 4;
     const gap = 5;
     const margin = 7;
-    const nextX = align === 'left' ? x + margin : x + w - margin - TILE;
+    const nextX = opts.nextX ?? (align === 'left' ? x + margin : x + w - margin - TILE);
     const slide = board.queueSlide || 0;
 
     const slotX = (slotIdx) => (
@@ -450,7 +450,7 @@ export class Renderer {
       }
     }
 
-    this._drawHatchFront(hatchX, tileY - 1, slide, align === 'left' ? 1 : -1);
+    this._drawHatchFront(hatchX, tileY - 1, slide, align === 'left' ? 1 : -1, opts.sidePanel !== false);
     ctx.restore();
   }
 
@@ -470,7 +470,7 @@ export class Renderer {
 
   // Metal frame, shutter doors, hazard panel and lamp, drawn over the pieces.
   // `slide` goes 1 -> 0 while a new piece comes out; `dir` is 1 when pieces move left.
-  _drawHatchFront(x, y, slide, dir) {
+  _drawHatchFront(x, y, slide, dir, sidePanel = true) {
     const ctx = this.ctx;
     const w = TILE + 2;
     const h = TILE * 2 + 2;
@@ -508,6 +508,8 @@ export class Renderer {
       ctx.fillRect(fx + 1, ry, 1, 1);
       ctx.fillRect(x + w + 1, ry, 1, 1);
     }
+
+    if (!sidePanel) return;
 
     // Hazard-striped side panel past the hatch, with a lamp on top
     const px = dir > 0 ? x + w + 4 : fx - 12;
@@ -961,39 +963,43 @@ export class Renderer {
     drawText(ctx, 'TEXTRIX', hudX + 6, 13, '#5ce1f6', 'left', '#000000');
     drawText(ctx, LANGUAGES[meta.lang].name, hudX + hudW - 6, 13, '#ffe066', 'right', '#000000');
 
-    // Upcoming 2-block vertical piece strips below the title bar
-    this._drawUpcomingStrip(boards[0], hudX, 29, hudW, '1UP', 'left');
-    this._drawUpcomingStrip(boards[1], hudX, 62, hudW, '2UP', 'right');
+    // Both upcoming queues share one tray, their hatches back to back in the middle.
+    // Hatch frame spans nextX+47 .. nextX+63 (left) and nextX-52 .. nextX-36 (right).
+    this._drawPanel(hudX, 29, hudW, TILE * 2 + 8, '#32416b', '#080c17');
+    const mid = hudX + hudW / 2;
+    this._drawUpcomingStrip(boards[0], hudX, 29, hudW, null, 'left', { panel: false, sidePanel: false, nextX: mid - 63 });
+    this._drawUpcomingStrip(boards[1], hudX, 29, hudW, null, 'right', { panel: false, sidePanel: false, nextX: mid + 52 });
 
-    // Center HUD starts below the two 30px upcoming strips (y=95..231, flush with playfield bottom border)
-    this._drawPanel(hudX, 95, hudW, 137);
+    // Center HUD starts below the 30px upcoming tray (y=62..231, flush with playfield bottom border)
+    const hy = -33; // everything in the top half moved up by the freed queue row
+    this._drawPanel(hudX, 95 + hy, hudW, 137 - hy);
 
     // Wins tally
-    this._drawPanel(hudX + 12, 100, hudW - 24, 15, '#2d3d68', '#0e1528');
-    drawText(ctx, `1UP ${versus.wins[0]} - ${versus.wins[1]} 2UP`, hudCX, 104, '#ffffff', 'center', '#000000');
+    this._drawPanel(hudX + 12, 100 + hy, hudW - 24, 15, '#2d3d68', '#0e1528');
+    drawText(ctx, `1UP ${versus.wins[0]} - ${versus.wins[1]} 2UP`, hudCX, 104 + hy, '#ffffff', 'center', '#000000');
 
     // 1UP vs 2UP Levels, Scores & Words count
     const p1WordsLabel = `${boards[0].wordsCount} ${boards[0].wordsCount === 1 ? 'WORD' : 'WORDS'}`;
     const p2WordsLabel = `${boards[1].wordsCount} ${boards[1].wordsCount === 1 ? 'WORD' : 'WORDS'}`;
 
-    drawText(ctx, '1UP', hudX + 6, 119, '#5ce1f6');
-    drawText(ctx, `LV ${boards[0].level}`, hudX + 38, 119, '#ffe066', 'left', '#000000');
-    drawText(ctx, String(boards[0].score), hudX + 6, 129, '#ffffff', 'left', '#000000');
-    drawText(ctx, p1WordsLabel, hudX + 6, 139, '#96a8cf');
+    drawText(ctx, '1UP', hudX + 6, 119 + hy, '#5ce1f6');
+    drawText(ctx, `LV ${boards[0].level}`, hudX + 38, 119 + hy, '#ffe066', 'left', '#000000');
+    drawText(ctx, String(boards[0].score), hudX + 6, 129 + hy, '#ffffff', 'left', '#000000');
+    drawText(ctx, p1WordsLabel, hudX + 6, 139 + hy, '#96a8cf');
 
-    drawText(ctx, '2UP', hudX + hudW - 6, 119, '#a8ff78', 'right');
-    drawText(ctx, `LV ${boards[1].level}`, hudX + hudW - 38, 119, '#ffe066', 'right', '#000000');
-    drawText(ctx, String(boards[1].score), hudX + hudW - 6, 129, '#ffffff', 'right', '#000000');
-    drawText(ctx, p2WordsLabel, hudX + hudW - 6, 139, '#96a8cf', 'right');
+    drawText(ctx, '2UP', hudX + hudW - 6, 119 + hy, '#a8ff78', 'right');
+    drawText(ctx, `LV ${boards[1].level}`, hudX + hudW - 38, 119 + hy, '#ffe066', 'right', '#000000');
+    drawText(ctx, String(boards[1].score), hudX + hudW - 6, 129 + hy, '#ffffff', 'right', '#000000');
+    drawText(ctx, p2WordsLabel, hudX + hudW - 6, 139 + hy, '#96a8cf', 'right');
 
     ctx.fillStyle = '#253154';
-    ctx.fillRect(hudX + 5, 149, hudW - 10, 1);
+    ctx.fillRect(hudX + 5, 149 + hy, hudW - 10, 1);
 
     // Recent words side-by-side
-    drawText(ctx, '1UP WORDS', hudX + 6, 153, '#5ce1f6');
-    drawText(ctx, '2UP WORDS', hudX + hudW - 6, 153, '#a8ff78', 'right');
-    for (let i = 0; i < 3; i++) {
-      const y = 163 + i * 10;
+    drawText(ctx, '1UP WORDS', hudX + 6, 153 + hy, '#5ce1f6');
+    drawText(ctx, '2UP WORDS', hudX + hudW - 6, 153 + hy, '#a8ff78', 'right');
+    for (let i = 0; i < 6; i++) {
+      const y = 163 + hy + i * 10;
       if (boards[0].recentWords[i]) {
         drawText(ctx, boards[0].recentWords[i].word.slice(0, 9), hudX + 6, y, i === 0 ? '#ffe066' : '#d2dcf5');
       }
