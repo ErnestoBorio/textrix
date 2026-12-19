@@ -134,6 +134,8 @@ class TextrixApp {
       music: true,
       loading: false,
       highScore: loadHighScore('en'),
+      // Phones (finger only, no mouse/trackpad) have no room for 2 boards
+      twoPlayerAllowed: !(window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia?.('(any-pointer: fine)').matches),
     };
 
     this.boards = [];
@@ -351,6 +353,7 @@ class TextrixApp {
   _selectMenuValue(index, value) {
     const m = this.menuState;
     if (index === 0) {
+      if (value === 2 && !m.twoPlayerAllowed) return;
       if (m.mode !== value) {
         m.mode = value;
         this.audio.playSfx('menuMove');
@@ -373,8 +376,8 @@ class TextrixApp {
   _adjustMenuOption(index, dir = 1, wrap = false) {
     const m = this.menuState;
     if (index === 0) {
-      const values = [1, 2];
-      const cur = values.indexOf(m.mode);
+      const values = m.twoPlayerAllowed ? [1, 2] : [1];
+      const cur = Math.max(0, values.indexOf(m.mode));
       const next = wrap ? (cur + dir + values.length) % values.length : Math.max(0, Math.min(values.length - 1, cur + dir));
       this._selectMenuValue(0, values[next]);
     } else if (index === 1) {
