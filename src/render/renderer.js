@@ -407,8 +407,8 @@ export class Renderer {
     }
 
     const tileY = y + 4;
-    const gap = 5;
-    const margin = 7;
+    const gap = opts.gap ?? 5;
+    const margin = opts.margin ?? 7;
     const nextX = opts.nextX ?? (align === 'left' ? x + margin : x + w - margin - TILE);
     const slide = board.queueSlide || 0;
 
@@ -895,7 +895,7 @@ export class Renderer {
     this._drawPlayfield(board, boardX, 10, meta.paused);
 
     // Upcoming 2-block vertical pieces strip above the right HUD frame (y: 8..38, flush with playfield top border)
-    this._drawUpcomingStrip(board, rx, 8, 88, null, 'left', { hatchShift: 2, panelGap: 3 });
+    this._drawUpcomingStrip(board, rx, 8, 88, null, 'left', { margin: 4, gap: 6, hatchShift: 1, panelGap: 3 });
 
     // Right HUD panel starts below the 30px upcoming strip (x: 218..306, y: 43..232, flush with playfield bottom border)
     this._drawPanel(rx, 43, 88, 189);
