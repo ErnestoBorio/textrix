@@ -61,8 +61,6 @@ export const WORD_LENGTH_MULT = {
   9: 140,
 };
 
-export const MULT_COLOR_MATCH = 3;          // All tiles in word share the same block color
-export const TRIPLE_MATCH_FACTOR = 6;       // Base score factor for 3 identical letters in a line (lower than real 3-letter words)
 export const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)
 export const WORDS_PER_LEVEL = 10;          // Words matched per level-up
 

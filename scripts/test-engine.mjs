@@ -9,7 +9,6 @@ import {
   DANGER_MAX_ROW,
   DANGER_DROP_EVERY_LETTERS,
   DANGER_ALERT_ROWS,
-  MULT_COLOR_MATCH,
   SOFT_DROP_MAX_SPEED,
 } from '../src/config.js';
 import { LANGUAGES } from '../src/data/languages.js';
@@ -188,12 +187,11 @@ async function run() {
     res = evaluateBoard(g, new Set(['19,5']), en.words, LANGUAGES.en, 1, 1);
     assert.equal(res.matchedWords.length, 1);
     assert.equal(res.matchedWords[0].word, 'START');
-    assert.equal(res.matchedWords[0].colorMatch, true);
     assert.ok(res.matchedWords[0].badges.includes('BLAST+!'), '5-letter word triggers 8-way blast');
     assert.equal(res.blastSet.has('18,2'), true, '5-letter word blasts orthogonal neighbor');
     assert.equal(res.blastSet.has('18,0'), true, '5-letter word blasts diagonal corner neighbor');
   }
-  console.log('PASS: Maximal word matching, color multiplier & 3/4/5+ scaled blast');
+  console.log('PASS: Maximal word matching & 3/4/5+ scaled blast');
 
   // 5. Tie-break equal-length overlap by score
   {
@@ -751,21 +749,6 @@ async function run() {
     assert.equal(board.activePiece.wildcardMorph, 1.0, 'Golden morph flash triggers on spawn');
     assert.ok(sfxLog.includes('wildcard'), 'Wildcard prize SFX plays on spawn');
 
-    // Wildcard * matches color ONLY when its color matches the rest of the word
-    const gSame = emptyGrid();
-    gSame[19][0] = makeCell('C', 'I');
-    gSame[19][1] = makeCell('*', 'I', 'wildcard');
-    gSame[19][2] = makeCell('T', 'I');
-    const resSame = evaluateBoard(gSame, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(resSame.matchedWords[0].colorMatch, true, 'Same-color * triggers COLOR x3');
-
-    const gDiff = emptyGrid();
-    gDiff[19][0] = makeCell('C', 'I');
-    gDiff[19][1] = makeCell('*', 'Z', 'wildcard');
-    gDiff[19][2] = makeCell('T', 'I');
-    const resDiff = evaluateBoard(gDiff, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(resDiff.matchedWords[0].colorMatch, false, 'Different-color * does NOT trigger COLOR x3');
-
     // 4-letter and 5-letter direct matches earn a wildcard (*)
     const g4 = emptyGrid();
     'STAR'.split('').forEach((ch, idx) => { g4[19][idx] = makeCell(ch, 'I'); });
@@ -804,69 +787,6 @@ async function run() {
     assert.ok(wildSpawns >= 2 && wildSpawns <= 35, `Expected rare surprise wildcards (got ${wildSpawns}/400 spawns)`);
   }
   console.log('PASS: Rare surprise wildcard (*) hidden from queue & morphs on spawn');
-
-  // 18. 3-same-letter match (triples): awards points, x3 bonus on same color, works with wildcards
-  {
-    const gMixed = emptyGrid();
-    gMixed[19][0] = makeCell('B', 'I');
-    gMixed[19][1] = makeCell('B', 'O');
-    gMixed[19][2] = makeCell('B', 'Z');
-    const resMixed = evaluateBoard(gMixed, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(resMixed.matchedWords.length, 1, '3 identical letters in line match');
-    assert.equal(resMixed.matchedWords[0].word, 'BBB');
-    assert.equal(resMixed.matchedWords[0].isTriple, true);
-    assert.equal(resMixed.matchedWords[0].colorMatch, false);
-    assert.ok(resMixed.totalWordScore > 0, 'Mixed-color triple awards points');
-
-    const gSame = emptyGrid();
-    gSame[19][0] = makeCell('B', 'I');
-    gSame[19][1] = makeCell('B', 'I');
-    gSame[19][2] = makeCell('B', 'I');
-    const resSame = evaluateBoard(gSame, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(resSame.matchedWords.length, 1);
-    assert.equal(resSame.matchedWords[0].colorMatch, true);
-    assert.equal(
-      resSame.totalWordScore,
-      resMixed.totalWordScore * MULT_COLOR_MATCH,
-      'Same-color triple awards x3 more points than mixed-color triple'
-    );
-
-    // Wildcard '*' does NOT count toward a same-letter run
-    const gWild = emptyGrid();
-    gWild[19][0] = makeCell('Q', 'T');
-    gWild[19][1] = makeCell('*', 'T', 'wildcard');
-    gWild[19][2] = makeCell('Q', 'T');
-    const resWild = evaluateBoard(gWild, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(resWild.matchedWords.length, 0, 'Wildcard * must not form a same-letter run');
-
-    // Longer runs of identical letters (4 and 5 in a row) match maximally & earn blast + wildcard
-    const gQuad = emptyGrid();
-    for (let c = 0; c < 4; c++) gQuad[19][c] = makeCell('K', 'I');
-    const resQuad = evaluateBoard(gQuad, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(resQuad.matchedWords.length, 1);
-    assert.equal(resQuad.matchedWords[0].word, 'KKKK', '4 identical letters match as maximal 4-letter run');
-    assert.equal(resQuad.matchedWords[0].isTriple, true);
-    assert.equal(resQuad.earnedWildcard, true, '4-letter same-letter run awards wildcard (*)');
-
-    const gFive = emptyGrid();
-    for (let c = 0; c < 5; c++) gFive[19][c] = makeCell('V', 'O');
-    const resFive = evaluateBoard(gFive, new Set(['19,3']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(resFive.matchedWords.length, 1);
-    assert.equal(resFive.matchedWords[0].word, 'VVVVV', '5 identical letters match as maximal 5-letter run');
-    assert.equal(resFive.earnedWildcard, true, '5-letter same-letter run awards wildcard (*)');
-
-    // Same-letter runs must NOT be recorded in recentWords (WORDS LOG) or longestWord
-    const bLog = new Board(0, LANGUAGES.en, en.words);
-    bLog.grid = emptyGrid();
-    bLog.grid[19][0] = makeCell('B', 'I');
-    bLog.grid[19][1] = makeCell('B', 'O');
-    bLog.grid[19][2] = makeCell('B', 'Z');
-    bLog.cascadeChain = 1;
-    bLog._evaluateAfterChange(new Set(['19,1']));
-    assert.equal(bLog.recentWords.length, 0, 'Same-letter run is not added to WORDS LOG');
-    assert.equal(bLog.longestWord, '', 'Same-letter run is not recorded as longestWord');
-  }
-  console.log('PASS: 3+ same-letter runs (3/4/5+, x3 same-color bonus, wildcards excluded)');
 
   // 19. Productive 2-letter bigrams & board-aware 4-letter finisher dealing across all 4 languages
   {

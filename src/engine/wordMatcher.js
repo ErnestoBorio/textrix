@@ -4,8 +4,6 @@ import {
   MIN_WORD_LEN,
   MAX_WORD_LEN,
   WORD_LENGTH_MULT,
-  TRIPLE_MATCH_FACTOR,
-  MULT_COLOR_MATCH,
   MULT_CROSSWORD,
 } from '../config.js';
 
@@ -102,52 +100,17 @@ function resolveWord(sliceCells, dictSet, langPack) {
 }
 
 /**
- * Checks if a slice of 3+ cells consists of identical real letters (wildcards '*' do not count).
- */
-function resolveSameLetterRun(sliceCells) {
-  if (sliceCells.length < MIN_WORD_LEN) return null;
-  const first = sliceCells[0].cell.letter;
-  if (first === '*') return null;
-  for (let i = 1; i < sliceCells.length; i++) {
-    if (sliceCells[i].cell.letter !== first) return null;
-  }
-  return first.repeat(sliceCells.length);
-}
-
-/**
  * Computes the intrinsic score of a word candidate so equal-length overlapping
- * words can be tie-broken by highest score & color multiplier.
+ * words can be tie-broken by highest score.
  */
-function scoreCandidate(word, sliceCells, langPack, isTriple = false) {
+function scoreCandidate(word, langPack) {
   let letterSum = 0;
-  let firstColor = null;
-  let sameColor = true;
-
-  for (let i = 0; i < sliceCells.length; i++) {
-    const cell = sliceCells[i].cell;
+  for (let i = 0; i < word.length; i++) {
     letterSum += langPack.letterPoints[word[i]] || 1;
-    if (firstColor === null) {
-      firstColor = cell.colorId;
-    } else if (cell.colorId !== firstColor) {
-      sameColor = false;
-    }
   }
-
-  const colorMatch = sameColor && firstColor !== null;
-  const wordFactor = WORD_LENGTH_MULT[word.length] || word.length * 14;
-  const lenFactor = isTriple
-    ? (word.length === 3 ? TRIPLE_MATCH_FACTOR : Math.round(wordFactor * 0.6))
-    : wordFactor;
-  const colorMult = colorMatch ? MULT_COLOR_MATCH : 1;
-  const baseScore = Math.round(letterSum * lenFactor * colorMult);
-
-  return {
-    letterSum,
-    lenFactor,
-    colorMatch,
-    colorMult,
-    baseScore,
-  };
+  const lenFactor = WORD_LENGTH_MULT[word.length] || word.length * 14;
+  const baseScore = Math.round(letterSum * lenFactor);
+  return { letterSum, lenFactor, baseScore };
 }
 
 /**
@@ -177,14 +140,11 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
       const slice = run.slice(s, s + len);
 
       const word = resolveWord(slice, dictSet, langPack);
-      const tripleWord = word ? null : resolveSameLetterRun(slice);
+      if (!word) continue;
 
-      if (!word && !tripleWord) continue;
-
-      const chosenWord = word || tripleWord;
-      const isTriple = !word;
+      const chosenWord = word;
       const chosenSlice = slice;
-      const chosenInfo = scoreCandidate(chosenWord, slice, langPack, isTriple);
+      const chosenInfo = scoreCandidate(word, langPack);
 
       byEnd[s + len].push({
         start: s,
@@ -192,7 +152,6 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
         length: len,
         word: chosenWord,
         orientation,
-        isTriple,
         usedWildcard: chosenSlice.some((item) => item.cell.letter === '*'),
         cells: chosenSlice.map((item) => ({ r: item.r, c: item.c })),
         ...chosenInfo,
@@ -306,10 +265,6 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
     const badges = [];
     let extraMult = level * chainMult;
 
-    if (m.isTriple) {
-      badges.push(m.length === 3 ? 'TRIPLE' : m.length === 4 ? 'QUAD' : `${m.length}x MATCH`);
-    }
-    if (m.colorMatch) badges.push(`COLOR x${MULT_COLOR_MATCH}`);
     if (hasCrossword) {
       extraMult *= MULT_CROSSWORD;
       badges.push(`COMBO x${MULT_CROSSWORD}`);
@@ -319,7 +274,6 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
     }
 
     const totalMult = +(
-      m.colorMult *
       (hasCrossword ? MULT_CROSSWORD : 1) *
       chainMult
     ).toFixed(2);

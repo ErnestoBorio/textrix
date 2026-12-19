@@ -619,16 +619,14 @@ export class Board {
 
     for (let wi = 0; wi < result.matchedWords.length; wi++) {
       const m = result.matchedWords[wi];
-      if (!m.isTriple && m.word.length > this.longestWord.length) this.longestWord = m.word;
+      if (m.word.length > this.longestWord.length) this.longestWord = m.word;
       if (m.finalScore > this.bestWordScore) this.bestWordScore = m.finalScore;
-      if (!m.isTriple) {
-        this.recentWords.unshift({
-          word: m.word,
-          score: m.finalScore,
-          mult: m.totalMult,
-        });
-        if (this.recentWords.length > 6) this.recentWords.pop();
-      }
+      this.recentWords.unshift({
+        word: m.word,
+        score: m.finalScore,
+        mult: m.totalMult,
+      });
+      if (this.recentWords.length > 6) this.recentWords.pop();
 
       const avgC = m.cells.reduce((sum, p) => sum + p.c, 0) / m.cells.length;
       const minR = m.cells.reduce((best, p) => Math.min(best, p.r), ROWS);
@@ -636,7 +634,7 @@ export class Board {
       const badgeLine = m.badges.length > 0 ? m.badges.slice(0, 2).join(' ') : `+${m.finalScore}`;
       const mainLine = `${m.word} +${m.finalScore}`;
       const subLine = m.badges.length > 0 ? badgeLine : (multTag ? multTag.trim() : '');
-      const color = m.length >= 6 ? '#ffd000' : m.colorMatch ? '#5ce1f6' : '#a8ff78';
+      const color = m.length >= 6 ? '#ffd000' : '#a8ff78';
 
       const px = (avgC + 0.5) * TILE;
       const popH = subLine ? 19 : 11;
