@@ -224,15 +224,30 @@ export class Renderer {
     if (board.state === 'gameover' && board.gameOverCleared) {
       const cx = ox + BOARD_W / 2;
       if (endLines) {
-        drawText(ctx, endLines[0].text, cx, oy + 100, endLines[0].color, 'center', '#000000');
-        drawText(ctx, endLines[1].text, cx, oy + 112, endLines[1].color, 'center', '#000000');
+        this._drawGridLines(cx, [
+          { ...endLines[0], y: oy + 100 },
+          { ...endLines[1], y: oy + 112 },
+        ]);
       } else {
-        drawText(ctx, 'GAME OVER', cx, oy + 78, '#ff5c6c', 'center', '#000000');
-        drawText(ctx, 'ENTER', cx, oy + 102, '#a8ff78', 'center', '#000000');
-        drawText(ctx, 'TO RETRY', cx, oy + 112, '#ffffff', 'center', '#000000');
-        drawText(ctx, 'ESC', cx, oy + 130, '#5ce1f6', 'center', '#000000');
-        drawText(ctx, 'FOR MENU', cx, oy + 140, '#ffffff', 'center', '#000000');
+        this._drawGridLines(cx, [
+          { text: 'GAME OVER', color: '#ff5c6c', y: oy + 78 },
+          { text: 'ENTER', color: '#a8ff78', y: oy + 102 },
+          { text: 'TO RETRY', color: '#ffffff', y: oy + 112 },
+          { text: 'ESC', color: '#5ce1f6', y: oy + 130 },
+          { text: 'FOR MENU', color: '#ffffff', y: oy + 140 },
+        ]);
       }
+    }
+  }
+
+  // Centers a block of lines as a whole, keeping every line on the same 8px
+  // character grid (shorter lines are centered by whole characters).
+  _drawGridLines(cx, lines) {
+    const cols = Math.max(...lines.map((l) => l.text.length));
+    const left = Math.round(cx - (cols * UI_TILE - 1) / 2);
+    for (const l of lines) {
+      const x = left + Math.floor((cols - l.text.length) / 2) * UI_TILE;
+      drawText(this.ctx, l.text, x, l.y, l.color, 'left', '#000000');
     }
   }
 
