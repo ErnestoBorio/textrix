@@ -65,6 +65,7 @@ export const WORD_LENGTH_MULT = {
 // and chance one of the remaining pieces is a common 2-letter syllable.
 export const FINISHER_BIAS_CHANCE = 0.28;
 export const BIGRAM_PAIR_CHANCE = 0.38;
+export const WILDCARD_MIN_WORD_LEN = 4;      // Wildcards (*) only match in words this long or longer
 export const MULT_SAME_COLOR = 2;           // Every letter of the word is the same block color
 export const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)
 export const WORDS_PER_LEVEL = 10;          // Words matched per level-up

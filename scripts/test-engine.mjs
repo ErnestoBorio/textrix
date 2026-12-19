@@ -227,7 +227,8 @@ async function run() {
     g[19][0] = makeCell('B', 'O');
     g[19][1] = makeCell('A', 'O');
     g[19][2] = makeCell('T', 'O');
-    g[17][0] = makeCell('J', 'O');
+    g[16][0] = makeCell('C', 'O');
+    g[17][0] = makeCell('L', 'O');
     g[18][0] = makeCell('*', 'O', 'wildcard');
     const res = evaluateBoard(g, new Set(['19,0']), en.words, LANGUAGES.en, 1, 1);
     assert.equal(res.matchedWords.length, 2, 'Both H and V words detected');
@@ -775,6 +776,12 @@ async function run() {
     const resWild5 = evaluateBoard(gWild5, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
     assert.equal(resWild5.matchedWords[0].usedWildcard, true, 'Flags match that used a * wildcard');
     assert.equal(resWild5.earnedWildcard, false, 'Word matched using * does NOT award another *');
+
+    // A wildcard never completes a 3-letter word
+    const gWild3 = emptyGrid();
+    ['C', '*', 'T'].forEach((ch, idx) => { gWild3[19][idx] = makeCell(ch, 'I', ch === '*' ? 'wildcard' : 'normal'); });
+    const resWild3 = evaluateBoard(gWild3, new Set(['19,1']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(resWild3.matchedWords.length, 0, '* is not spent on a 3-letter word');
 
     // Cascading matches (cascadeChain > 1) do NOT earn a '*'
     const resCascade5 = evaluateBoard(g5, new Set(['19,2']), en.words, LANGUAGES.en, 1, 2);

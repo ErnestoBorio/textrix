@@ -6,6 +6,7 @@ import {
   WORD_LENGTH_MULT,
   MULT_CROSSWORD,
   MULT_SAME_COLOR,
+  WILDCARD_MIN_WORD_LEN,
 } from '../config.js';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -145,6 +146,8 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
       if (len < MIN_WORD_LEN || !touchesActive) continue;
 
       const slice = run.slice(s, s + len);
+      // Wildcards (*) only count in 4+ letter words, so they aren't wasted on short ones
+      if (len < WILDCARD_MIN_WORD_LEN && slice.some((item) => item.cell.letter === '*')) continue;
 
       const word = resolveWord(slice, dictSet, langPack);
       if (!word) continue;
