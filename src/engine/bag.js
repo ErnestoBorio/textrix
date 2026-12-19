@@ -239,17 +239,10 @@ export class PieceBag {
         const b = grid[topR + 1][c];
         if (isRealLetterCell(a) && isRealLetterCell(b)) {
           const downStem = a.letter + b.letter;
-          const upStem = b.letter + a.letter;
           const pres = idx.suffixToPrefixes.get(downStem);
           if (pres) {
             for (let k = 0; k < Math.min(4, pres.length); k++) {
               candidates.push(pres[Math.floor(Math.random() * pres.length)]);
-            }
-          }
-          const sufs = idx.prefixToSuffixes.get(upStem);
-          if (sufs) {
-            for (let k = 0; k < Math.min(4, sufs.length); k++) {
-              candidates.push(sufs[Math.floor(Math.random() * sufs.length)]);
             }
           }
         }
@@ -264,7 +257,6 @@ export class PieceBag {
         if (!isRealLetterCell(a) || !isRealLetterCell(b)) continue;
 
         const stem = a.letter + b.letter;
-        const revStem = b.letter + a.letter;
 
         // Open right side (c+2, c+3) reachable from above
         if (c + 3 < cols && isColumnClearAbove(grid, r, c + 2) && isColumnClearAbove(grid, r, c + 3)) {
@@ -272,12 +264,6 @@ export class PieceBag {
           if (sufs) {
             for (let k = 0; k < Math.min(4, sufs.length); k++) {
               candidates.push(sufs[Math.floor(Math.random() * sufs.length)]);
-            }
-          }
-          const revPres = idx.suffixToPrefixes.get(revStem);
-          if (revPres) {
-            for (let k = 0; k < Math.min(3, revPres.length); k++) {
-              candidates.push(revPres[Math.floor(Math.random() * revPres.length)]);
             }
           }
         }
@@ -288,12 +274,6 @@ export class PieceBag {
           if (pres) {
             for (let k = 0; k < Math.min(4, pres.length); k++) {
               candidates.push(pres[Math.floor(Math.random() * pres.length)]);
-            }
-          }
-          const revSufs = idx.prefixToSuffixes.get(revStem);
-          if (revSufs) {
-            for (let k = 0; k < Math.min(3, revSufs.length); k++) {
-              candidates.push(revSufs[Math.floor(Math.random() * revSufs.length)]);
             }
           }
         }
