@@ -26,8 +26,6 @@ import {
   ROT_ANIM_DURATION,
   WILDCARD_MORPH_DURATION,
   POPUP_DURATION,
-  SLOW_TIME_DURATION,
-  SLOW_TIME_FACTOR,
   WILDCARD_PRIZE_CHANCE,
   WILDCARD_MIN_PIECES,
   WILDCARD_COOLDOWN_PIECES,
@@ -100,7 +98,6 @@ export class Board {
     this.nextQueue = [];
     this.queueSlide = 0; // 1 -> 0 smooth pixel slide animation when queue advances
     this.softDropping = false;
-    this.slowTimeTimer = 0;
 
     // Clear / cascade animation state
     this.cascadeChain = 0;
@@ -222,14 +219,13 @@ export class Board {
   }
 
   getGravitySpeed() {
-    const raw = Math.min(
+    return Math.min(
       MAX_FALL_SPEED,
       BASE_FALL_SPEED +
         (this.level - 1) * FALL_SPEED_PER_LEVEL +
         this.playTime * FALL_SPEED_PER_SEC +
         this.wordsCount * FALL_SPEED_PER_WORD
     );
-    return this.slowTimeTimer > 0 ? raw * SLOW_TIME_FACTOR : raw;
   }
 
   _emitSfx(name, extra) {
@@ -656,9 +652,6 @@ export class Board {
     if (result.earnedWildcard) {
       this.bag.queueWildcard(1);
     }
-    if (result.earnedSlowTime) {
-      this.slowTimeTimer = SLOW_TIME_DURATION;
-    }
 
     let anchorX = (COLS * TILE) / 2;
     let anchorY = 48;
@@ -867,9 +860,6 @@ export class Board {
     this.boardTime += dt;
     if (this.activeQuest) {
       this.activeQuest.age += dt;
-    }
-    if (this.slowTimeTimer > 0) {
-      this.slowTimeTimer = Math.max(0, this.slowTimeTimer - dt);
     }
     if (this.incomingCurseNotice > 0) {
       this.incomingCurseNotice = Math.max(0, this.incomingCurseNotice - dt);

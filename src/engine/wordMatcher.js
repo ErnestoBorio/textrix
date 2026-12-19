@@ -293,7 +293,6 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
   const blastSet = new Set();
   const brokenRockSet = new Set();
   let earnedWildcard = false;
-  let earnedSlowTime = false;
 
   for (const m of matchedWords) {
     for (const pos of m.cells) {
@@ -369,16 +368,10 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
       }
     }
 
-    // 4+ letter perk: Wildcard (*) earned on direct non-wildcard matches only (no wildcard chains or cascades);
-    // 6+ letter words still grant brief slow-time
+    // 4+ letter perk: Wildcard (*) earned on direct non-wildcard matches only (no wildcard chains or cascades)
     const canEarnWildcard = m.length >= 4 && !m.usedWildcard && chainMult === 1;
     if (canEarnWildcard) {
       earnedWildcard = true;
-    }
-    if (m.length >= 6) {
-      earnedSlowTime = true;
-      badges.push(canEarnWildcard ? 'WILD+SLOW!' : 'SLOW!');
-    } else if (canEarnWildcard) {
       badges.push('WILD!');
     }
   }
@@ -391,6 +384,5 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
     brokenRockSet,
     hasCrossword,
     earnedWildcard,
-    earnedSlowTime,
   };
 }

@@ -124,15 +124,11 @@ export class Renderer {
     // Outer 2px frame around the 88x220 well (spans y = oy-2 .. oy+BOARD_H+1, flush with HUD frames)
     ctx.fillStyle = '#253154';
     ctx.fillRect(ox - 2, oy - 2, BOARD_W + 4, BOARD_H + 4);
-    const frameHighlight = board.slowTimeTimer > 0
-      ? '#5ce1f6'
-      : board.incomingCurseNotice > 0
-        ? '#ff55a3'
-        : '#536aa6';
+    const frameHighlight = board.incomingCurseNotice > 0 ? '#ff55a3' : '#536aa6';
     ctx.fillStyle = frameHighlight;
     ctx.fillRect(ox - 2, oy - 2, BOARD_W + 4, 1);
     ctx.fillRect(ox - 2, oy - 2, 1, BOARD_H + 4);
-    ctx.fillStyle = board.slowTimeTimer > 0 || board.incomingCurseNotice > 0 ? frameHighlight : '#32416b';
+    ctx.fillStyle = board.incomingCurseNotice > 0 ? frameHighlight : '#32416b';
     ctx.fillRect(ox - 2, oy + BOARD_H + 1, BOARD_W + 4, 1);
     ctx.fillRect(ox + BOARD_W + 1, oy - 2, 1, BOARD_H + 4);
 
@@ -807,16 +803,6 @@ export class Renderer {
 
     // 5-piece Bonus Quest card (y: 91..139)
     this._drawQuestCard1P(board.activeQuest, lx + 3, 91, 82, 48);
-
-    // Slow-time bar when active
-    if (board.slowTimeTimer > 0) {
-      drawText(ctx, 'SLOW', lx + 6, 145, '#5ce1f6');
-      const ratio = Math.min(1, board.slowTimeTimer / 6.0);
-      ctx.fillStyle = '#192642';
-      ctx.fillRect(lx + 40, 147, 42, 4);
-      ctx.fillStyle = '#5ce1f6';
-      ctx.fillRect(lx + 40, 147, Math.round(42 * ratio), 4);
-    }
 
     // Compact controls reminder
     ctx.fillStyle = '#253154';

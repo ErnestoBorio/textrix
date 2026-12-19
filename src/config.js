@@ -44,8 +44,6 @@ export const CASCADE_FALL_SPEED = 240;      // Column gravity drop speed (px/s)
 export const ROT_ANIM_DURATION = 0.11;      // Smooth 90-deg CW rotation animation when pressing Up (s)
 export const WILDCARD_MORPH_DURATION = 0.42; // Golden flash when a spawning letter turns into * (s)
 export const POPUP_DURATION = 2.35;         // Floating word/score popup lifetime
-export const SLOW_TIME_DURATION = 6.0;      // 6+ letter word slow-gravity bonus (s)
-export const SLOW_TIME_FACTOR = 0.48;       // Half-speed gravity during slow-time
 
 // Rare surprise wildcard (*) prize tuning (never shown in queue; morphs on spawn)
 export const WILDCARD_PRIZE_CHANCE = 0.04;     // 4% chance per eligible piece after cooldown (~1 every ~35 pieces)

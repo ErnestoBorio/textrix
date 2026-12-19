@@ -108,7 +108,6 @@ export class TutorialController {
     b.activePiece = null;
     b.queueSlide = 0;
     b.softDropping = false;
-    b.slowTimeTimer = 0;
     b.cascadeChain = 0;
     b.clearTimer = 0;
     b.pendingClear = null;
