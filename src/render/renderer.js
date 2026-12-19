@@ -512,8 +512,12 @@ export class Renderer {
     if (!sidePanel) return;
 
     // Hazard-striped side panel past the hatch, with a lamp on top
-    const px = dir > 0 ? x + w + 4 : fx - 12;
-    const pw = 11;
+    this._drawHazardPanel(dir > 0 ? x + w + 4 : fx - 12, y, 11, h, dir, open > 0);
+  }
+
+  // Black-and-yellow striped panel with a status lamp on top. `y`/`h` match the hatch.
+  _drawHazardPanel(px, y, pw, h, dir, open) {
+    const ctx = this.ctx;
     ctx.fillStyle = '#1a1a1a';
     ctx.fillRect(px, y + 8, pw, h - 6);
     ctx.fillStyle = '#ffd000';
@@ -528,15 +532,16 @@ export class Renderer {
     ctx.fillStyle = '#6b7a99';
     ctx.fillRect(px, y + 6, pw, 2);
     ctx.fillRect(px, y + h + 1, pw, 1);
-    // Lamp: green while the hatch is open, slow red blink when idle
-    const lit = open > 0 || Math.floor(this.time * 1.5) % 2 === 0;
+    // Lamp: green while a hatch is open, slow red blink when idle
+    const lit = open || Math.floor(this.time * 1.5) % 2 === 0;
+    const lx = px + Math.floor((pw - 5) / 2);
     ctx.fillStyle = '#2a2f40';
-    ctx.fillRect(px + 3, y - 1, 5, 6);
-    ctx.fillStyle = open > 0 ? '#a8ff78' : (lit ? '#ff5c6c' : '#5a1f28');
-    ctx.fillRect(px + 4, y, 3, 4);
+    ctx.fillRect(lx, y - 1, 5, 6);
+    ctx.fillStyle = open ? '#a8ff78' : (lit ? '#ff5c6c' : '#5a1f28');
+    ctx.fillRect(lx + 1, y, 3, 4);
     if (lit) {
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px + 4, y, 1, 1);
+      ctx.fillRect(lx + 1, y, 1, 1);
     }
   }
 
@@ -963,12 +968,19 @@ export class Renderer {
     drawText(ctx, 'TEXTRIX', hudX + 6, 13, '#5ce1f6', 'left', '#000000');
     drawText(ctx, LANGUAGES[meta.lang].name, hudX + hudW - 6, 13, '#ffe066', 'right', '#000000');
 
-    // Both upcoming queues share one tray, their hatches back to back in the middle.
-    // Hatch frame spans nextX+47 .. nextX+63 (left) and nextX-52 .. nextX-36 (right).
-    this._drawPanel(hudX, 29, hudW, TILE * 2 + 8, '#32416b', '#080c17');
-    const mid = hudX + hudW / 2;
-    this._drawUpcomingStrip(boards[0], hudX, 29, hudW, null, 'left', { panel: false, sidePanel: false, nextX: mid - 63 });
-    this._drawUpcomingStrip(boards[1], hudX, 29, hudW, null, 'right', { panel: false, sidePanel: false, nextX: mid + 52 });
+    // Both upcoming queues share one tray: each next piece sits at the outer edge,
+    // beside its player's playfield, and the two hatches face each other across a
+    // hazard panel in the middle.
+    const trayY = 29;
+    this._drawPanel(hudX, trayY, hudW, TILE * 2 + 8, '#32416b', '#080c17');
+    const edge = 7;
+    this._drawUpcomingStrip(boards[0], hudX, trayY, hudW, null, 'left', { panel: false, sidePanel: false, nextX: hudX + edge });
+    this._drawUpcomingStrip(boards[1], hudX, trayY, hudW, null, 'right', { panel: false, sidePanel: false, nextX: hudX + hudW - edge - TILE });
+    // Hatch frames end at nextX + 63 (left) and start at nextX - 52 (right)
+    const gapL = hudX + edge + 63 + 2;
+    const gapR = hudX + hudW - edge - TILE - 52 - 2;
+    const anyOpen = (boards[0].queueSlide || 0) > 0 || (boards[1].queueSlide || 0) > 0;
+    this._drawHazardPanel(gapL, trayY + 3, gapR - gapL, TILE * 2 + 2, 1, anyOpen);
 
     // Center HUD starts below the 30px upcoming tray (y=62..231, flush with playfield bottom border)
     const hy = -33; // everything in the top half moved up by the freed queue row
