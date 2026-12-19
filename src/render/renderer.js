@@ -9,6 +9,7 @@ import {
   CANVAS_1P_H,
   CANVAS_2P_W,
   CANVAS_2P_H,
+  NEXT_QUEUE_SIZE,
 } from '../config.js';
 import { PIECE_TYPES } from '../data/tetrominos.js';
 import { LANGUAGES, LANGUAGE_ORDER, ENABLED_LANGUAGES } from '../data/languages.js';
@@ -432,6 +433,10 @@ export class Renderer {
     ctx.rect(clipLeft, y + 1, clipRight - clipLeft, stripH - 2);
     ctx.clip();
 
+    // Hatch the pieces come out of, at the slot just past the last queued piece
+    const hatchX = slotX(NEXT_QUEUE_SIZE) - 1;
+    this._drawHatchBack(hatchX, tileY - 1);
+
     for (let i = 0; i < count; i++) {
       const piece = queue[i];
       const fromX = slotX(i + 1);
@@ -445,7 +450,92 @@ export class Renderer {
       }
     }
 
+    this._drawHatchFront(hatchX, tileY - 1, slide, align === 'left' ? 1 : -1);
     ctx.restore();
+  }
+
+  // Dark mouth of the hatch, drawn behind the queued pieces.
+  _drawHatchBack(x, y) {
+    const ctx = this.ctx;
+    const w = TILE + 2;
+    const h = TILE * 2 + 2;
+    ctx.fillStyle = '#05060c';
+    ctx.fillRect(x, y, w, h);
+    // Faint warm glow from deep inside
+    ctx.fillStyle = '#1c1030';
+    ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+    ctx.fillStyle = '#2a1540';
+    ctx.fillRect(x + 4, y + 6, w - 8, h - 12);
+  }
+
+  // Metal frame, shutter doors, hazard panel and lamp, drawn over the pieces.
+  // `slide` goes 1 -> 0 while a new piece comes out; `dir` is 1 when pieces move left.
+  _drawHatchFront(x, y, slide, dir) {
+    const ctx = this.ctx;
+    const w = TILE + 2;
+    const h = TILE * 2 + 2;
+
+    // Doors: shut when idle, swing open while a piece slides out, then shut again
+    const open = slide > 0 ? Math.min(1, Math.sin(Math.PI * (1 - slide)) * 1.8) : 0;
+    const half = Math.ceil(h / 2);
+    const doorH = Math.round(half * (1 - open));
+    if (doorH > 0) {
+      for (const [dy, edge] of [[0, doorH - 1], [h - doorH, h - doorH]]) {
+        ctx.fillStyle = '#4a5878';
+        ctx.fillRect(x, y + dy, w, doorH);
+        // Horizontal ribs
+        ctx.fillStyle = '#36425e';
+        for (let ry = dy + 2; ry < dy + doorH; ry += 3) ctx.fillRect(x + 1, y + ry, w - 2, 1);
+        // Lit leading edge where the doors meet
+        ctx.fillStyle = '#ffd000';
+        ctx.fillRect(x, y + edge, w, 1);
+      }
+    }
+
+    // Frame: lintel, sill and two jambs with rivets
+    const fx = x - 3;
+    const fw = w + 6;
+    ctx.fillStyle = '#6b7a99';
+    ctx.fillRect(fx, y - 2, fw, 2);
+    ctx.fillRect(fx, y + h, fw, 2);
+    ctx.fillRect(fx, y - 2, 3, h + 4);
+    ctx.fillRect(x + w, y - 2, 3, h + 4);
+    ctx.fillStyle = '#9fb0d0';
+    ctx.fillRect(fx, y - 2, fw, 1);
+    ctx.fillRect(fx, y - 2, 1, h + 4);
+    ctx.fillStyle = '#c8d4ec';
+    for (const ry of [y + 2, y + h - 3]) {
+      ctx.fillRect(fx + 1, ry, 1, 1);
+      ctx.fillRect(x + w + 1, ry, 1, 1);
+    }
+
+    // Hazard-striped side panel past the hatch, with a lamp on top
+    const px = dir > 0 ? x + w + 4 : fx - 12;
+    const pw = 11;
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(px, y + 8, pw, h - 6);
+    ctx.fillStyle = '#ffd000';
+    const stripeH = h - 6;
+    for (let j = 0; j < stripeH; j++) {
+      for (let sx = 0; sx < pw; sx++) {
+        if (((((dir > 0 ? sx + j : sx - j) % 8) + 8) % 8) < 4) {
+          ctx.fillRect(px + sx, y + 8 + j, 1, 1);
+        }
+      }
+    }
+    ctx.fillStyle = '#6b7a99';
+    ctx.fillRect(px, y + 6, pw, 2);
+    ctx.fillRect(px, y + h + 1, pw, 1);
+    // Lamp: green while the hatch is open, slow red blink when idle
+    const lit = open > 0 || Math.floor(this.time * 1.5) % 2 === 0;
+    ctx.fillStyle = '#2a2f40';
+    ctx.fillRect(px + 3, y - 1, 5, 6);
+    ctx.fillStyle = open > 0 ? '#a8ff78' : (lit ? '#ff5c6c' : '#5a1f28');
+    ctx.fillRect(px + 4, y, 3, 4);
+    if (lit) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px + 4, y, 1, 1);
+    }
   }
 
   _hasMenuOverlap(x, y, exclude = null) {
