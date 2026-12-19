@@ -4,7 +4,6 @@
  * Playing:
  *   - drag left/right: move the piece one column per column-width of finger travel
  *   - drag down and hold: soft drop while the finger stays down
- *   - quick flick down: keep soft-dropping until the piece lands
  *   - tap: rotate
  *   In 2P, touches that start on the left half drive 1UP, the right half 2UP.
  * Menu: tap an option to pick it, tap anywhere else to start.
@@ -14,7 +13,6 @@
 import { TILE } from '../config.js';
 
 const TAP_MAX_MS = 250;
-const FLICK_MIN_SPEED = 0.8; // px per ms, downward
 const MIN_STEP_PX = 16; // finger travel per column, at least
 
 export class TouchControls {
@@ -26,29 +24,12 @@ export class TouchControls {
     this.canvas = canvas;
     this.game = game;
     this.touches = new Map(); // identifier -> gesture state
-    this.flicks = [null, null]; // per player: piece being flick-dropped
 
     const opts = { passive: false };
     canvas.addEventListener('touchstart', (e) => this._onStart(e), opts);
     canvas.addEventListener('touchmove', (e) => this._onMove(e), opts);
     canvas.addEventListener('touchend', (e) => this._onEnd(e), opts);
     canvas.addEventListener('touchcancel', (e) => this._onEnd(e, true), opts);
-  }
-
-  // Called every frame: a flick keeps soft-dropping until that piece has landed.
-  update() {
-    const g = this.game;
-    for (let p = 0; p < this.flicks.length; p++) {
-      const piece = this.flicks[p];
-      if (!piece) continue;
-      const board = g.boards[p];
-      if (!board || board.activePiece !== piece) {
-        this.flicks[p] = null;
-        if (g.inputs[p]) g.inputs[p].downHeld = false;
-      } else {
-        g.inputs[p].downHeld = true;
-      }
-    }
   }
 
   _cellPx() {
@@ -150,12 +131,7 @@ export class TouchControls {
       if (!board || !inp) continue;
 
       if (s.mode === 'down') {
-        const speed = dy / Math.max(1, dt);
-        if (speed >= FLICK_MIN_SPEED && board.activePiece) {
-          this.flicks[s.player] = board.activePiece;
-        } else {
-          inp.downHeld = false;
-        }
+        inp.downHeld = false;
       } else if (isTap) {
         board.flipActivePiece();
       }

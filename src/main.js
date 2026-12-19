@@ -717,7 +717,6 @@ class TextrixApp {
     }
 
     let maxSpeed = 15;
-    this.touch.update();
     for (let i = 0; i < this.boards.length; i++) {
       this.inputs[i].update(dt, this.boards[i]);
       this.boards[i].update(dt);
