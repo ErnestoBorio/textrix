@@ -14,6 +14,7 @@ import { VersusManager } from './engine/versus.js';
 import { Renderer } from './render/renderer.js';
 import { RetroAudio } from './audio/synth.js';
 import { TouchControls } from './input/touch.js';
+import { Display } from './render/display.js';
 // #if DEBUG
 import { DebugPanel } from './debug/panel.js';
 // #endif
@@ -108,7 +109,10 @@ class TextrixApp {
     this.canvas = document.getElementById('game-canvas');
     this.liveRegion = document.getElementById('game-status');
 
-    this.renderer = new Renderer(this.canvas);
+    // The renderer draws into a small offscreen frame; Display scales it onto the page canvas
+    this.frame = document.createElement('canvas');
+    this.renderer = new Renderer(this.frame);
+    this.display = new Display(this.canvas, this.frame);
     this.audio = new RetroAudio();
     this.versus = new VersusManager();
 // #if DEBUG
@@ -156,29 +160,12 @@ class TextrixApp {
   }
 
   _resizeCanvas() {
-    const is2P = this.screen === 'playing' && this.menuState.mode === 2;
-    const lw = is2P ? CANVAS_2P_W : CANVAS_1P_W;
-    const lh = is2P ? CANVAS_2P_H : CANVAS_1P_H;
-
-    // Page padding plus the stage frame's padding and border
-    let padX = 44;
-    const padY = 44;
 // #if DEBUG
-    padX += this.debugPanel ? this.debugPanel.getReservedWidth() : 0;
+    this.display.reserveLeft = this.debugPanel ? this.debugPanel.getReservedWidth() : 0;
 // #endif
-    // On phones innerWidth grows with overflowing content; the visual viewport doesn't
-    const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || Infinity, window.visualViewport?.width || Infinity);
-    const vh = Math.min(window.innerHeight, window.visualViewport?.height || Infinity);
-    const availW = vw - padX;
-    const availH = vh - padY;
-
-    // Whole-number scaling keeps pixels crisp; on small screens (phones) where
-    // even 2x doesn't fit, scale to fill the space instead.
-    const fit = Math.min(availW / lw, availH / lh);
-    const scale = fit >= 2 ? Math.floor(fit) : Math.max(0.5, fit);
-    this.canvas.style.width = `${lw * scale}px`;
-    this.canvas.style.height = `${lh * scale}px`;
+    this.display.resize();
   }
+
 
   async _startGame(resetSeries = false) {
     if (this.menuState.loading) return;
@@ -620,10 +607,7 @@ class TextrixApp {
 
   _isOverMenuUrl(e) {
     if (this.screen !== 'menu') return false;
-    const rect = this.canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return false;
-    const lx = ((e.clientX - rect.left) / rect.width) * this.canvas.width;
-    const ly = ((e.clientY - rect.top) / rect.height) * this.canvas.height;
+    const { x: lx, y: ly } = this.display.toFrame(e.clientX, e.clientY);
     const u = this.renderer.menuUrlRect;
     return lx >= u.x && lx <= u.x + u.w && ly >= u.y && ly <= u.y + u.h;
   }
@@ -747,6 +731,7 @@ class TextrixApp {
     } else {
       this.renderer.render2P(dt, this.boards, this.versus, meta);
     }
+    this.display.present();
 // #if DEBUG
     if (this.debugPanel) {
       this.debugPanel.update(this);

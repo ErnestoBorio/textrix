@@ -33,18 +33,12 @@ export class TouchControls {
   }
 
   _cellPx() {
-    const rect = this.canvas.getBoundingClientRect();
-    const scale = rect.width / this.canvas.width || 1;
-    return Math.max(MIN_STEP_PX, TILE * scale);
+    return Math.max(MIN_STEP_PX, TILE * this.game.display.pixelScale);
   }
 
   _toLogical(t) {
-    const rect = this.canvas.getBoundingClientRect();
-    return {
-      x: ((t.clientX - rect.left) / rect.width) * this.canvas.width,
-      y: ((t.clientY - rect.top) / rect.height) * this.canvas.height,
-      half: t.clientX - rect.left < rect.width / 2 ? 0 : 1,
-    };
+    const pos = this.game.display.toFrame(t.clientX, t.clientY);
+    return { ...pos, half: pos.x < this.game.frame.width / 2 ? 0 : 1 };
   }
 
   _onStart(e) {
