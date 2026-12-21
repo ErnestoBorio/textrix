@@ -630,7 +630,7 @@ export class Board {
       const badgeLine = m.badges.length > 0 ? m.badges.slice(0, 2).join(' ') : `+${m.finalScore}`;
       const mainLine = `${m.word} +${m.finalScore}`;
       const subLine = m.badges.length > 0 ? badgeLine : (multTag ? multTag.trim() : '');
-      const color = m.badges.includes('METAL') ? '#d8e2f2' : (m.length >= 6 ? '#ffd000' : '#a8ff78');
+      const color = m.turnsMetal ? '#d8e2f2' : (m.length >= 6 ? '#ffd000' : '#a8ff78');
 
       const px = (avgC + 0.5) * TILE;
       const popH = subLine ? 19 : 11;
@@ -670,6 +670,29 @@ export class Board {
       });
     }
 
+    // 3-letter words turn to metal the moment they match
+    for (const key of result.metalSet) {
+      const [r, c] = key.split(',').map(Number);
+      const cell = this.grid[r][c];
+      if (!cell) continue;
+      cell.metal = true;
+      cell.colorId = 'METAL';
+      this._spawnSparks((c + 0.5) * TILE, (r + 0.5) * TILE, '#e8f0ff', 3);
+    }
+
+    if (result.clearSet.size === 0) {
+      // Only metal, nothing to clear: no flash, the turn goes on right away
+      this.cascadeChain = 0;
+      this._applyEndOfTurnPenalties();
+      if (this._hasBlockAboveDangerLine()) {
+        this._triggerGameOver();
+        return;
+      }
+      this.state = 'playing';
+      if (!this.activePiece) this._spawnPiece();
+      return;
+    }
+
     this.pendingClear = result;
     this.clearTimer = CLEAR_FLASH_DURATION;
     this.state = 'clearing';
@@ -678,15 +701,6 @@ export class Board {
   _executeClearAndStartCascade() {
     const res = this.pendingClear;
     this.pendingClear = null;
-
-    for (const key of res.metalSet || []) {
-      const [r, c] = key.split(',').map(Number);
-      const cell = this.grid[r][c];
-      if (!cell) continue;
-      cell.metal = true;
-      cell.colorId = 'METAL';
-      this._spawnSparks((c + 0.5) * TILE, (r + 0.5) * TILE, '#e8f0ff', 3);
-    }
 
     for (const key of res.clearSet) {
       const [r, c] = key.split(',').map(Number);

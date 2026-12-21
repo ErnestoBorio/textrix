@@ -233,18 +233,21 @@ async function run() {
     let res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, METAL_FROM_LEVEL, 1);
     assert.equal(res.matchedWords[0].word, 'CAT');
     assert.equal(res.matchedWords[0].finalScore, 5, 'Metal word still scores its letter points');
-    assert.ok(res.matchedWords[0].badges.includes('METAL'));
+    assert.ok(res.matchedWords[0].badges.includes('3 LETTERS'));
     assert.equal(res.clearSet.size, 0, '3-letter word does not clear from the metal level on');
     assert.deepEqual([...res.metalSet].sort(), ['19,1', '19,2', '19,3']);
 
-    // The board turns them to metal after the flash
+    // The board turns them to metal right away, with no clear flash
     const mb = new Board(0, LANGUAGES.en, en.words);
     mb.grid = g;
+    mb.activePiece = null;
     mb.level = METAL_FROM_LEVEL;
-    mb.pendingClear = res;
-    mb._executeClearAndStartCascade();
-    assert.equal(mb.grid[19][1].metal, true);
+    mb.cascadeChain = 1;
+    mb._evaluateAfterChange(new Set(['19,3']));
+    assert.equal(mb.grid[19][1].metal, true, 'Metal at match time');
     assert.equal(mb.grid[19][1].colorId, 'METAL');
+    assert.equal(mb.state, 'playing', 'No clear flash when nothing clears');
+    assert.ok(mb.activePiece, 'Next piece spawns right away');
 
     // A metal block can't be part of another 3-letter word: C over metal A over T
     g = emptyGrid();

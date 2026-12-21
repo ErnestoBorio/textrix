@@ -246,7 +246,8 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
     const chain = bonusEligible ? chainMult : 1;
     const metal = bonusEligible && m.usesMetal;
 
-    if (turnsMetal(m)) badges.push('METAL');
+    m.turnsMetal = turnsMetal(m);
+    if (m.turnsMetal) badges.push('3 LETTERS');
     if (metal) badges.push(`METAL x${MULT_METAL}`);
     if (combo) badges.push(`COMBO x${MULT_CROSSWORD}`);
     if (color) badges.push(`COLOR x${MULT_SAME_COLOR}`);
