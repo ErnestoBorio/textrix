@@ -11,6 +11,7 @@ import {
   DANGER_ALERT_ROWS,
   SOFT_DROP_MAX_SPEED,
   MULT_SAME_COLOR,
+  WORD_LENGTH_MULT,
   NEXT_QUEUE_SIZE,
 } from '../src/config.js';
 import { LANGUAGES } from '../src/data/languages.js';
@@ -188,23 +189,36 @@ async function run() {
   }
   console.log('PASS: Maximal word matching & 4+ letter blast');
 
-  // 4b. Same-color word bonus
+  // 4b. Same-color word bonus (4+ letters only) and flat 3-letter scoring
   {
     let g = emptyGrid();
-    'CAT'.split('').forEach((ch, i) => { g[19][1 + i] = makeCell(ch, 'T'); });
-    let res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, 1, 1);
+    'CATS'.split('').forEach((ch, i) => { g[19][1 + i] = makeCell(ch, 'T'); });
+    let res = evaluateBoard(g, new Set(['19,4']), en.words, LANGUAGES.en, 7, 1);
     const mono = res.matchedWords[0];
+    assert.equal(mono.word, 'CATS');
     assert.equal(mono.sameColor, true);
     assert.ok(mono.badges.includes(`COLOR x${MULT_SAME_COLOR}`));
-    assert.equal(mono.finalScore, mono.baseScore * MULT_SAME_COLOR);
+    assert.equal(mono.baseScore, (3 + 1 + 1 + 1) * WORD_LENGTH_MULT[4]);
+    assert.equal(mono.finalScore, mono.baseScore * MULT_SAME_COLOR, 'Level does not multiply score');
 
     g = emptyGrid();
     g[19][1] = makeCell('C', 'T');
     g[19][2] = makeCell('A', 'S');
     g[19][3] = makeCell('T', 'T');
-    res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, 1, 1);
+    g[19][4] = makeCell('S', 'T');
+    res = evaluateBoard(g, new Set(['19,4']), en.words, LANGUAGES.en, 1, 1);
     assert.equal(res.matchedWords[0].sameColor, false);
     assert.equal(res.matchedWords[0].finalScore, res.matchedWords[0].baseScore);
+
+    // 3-letter word: letter points only, no color / chain / level multipliers
+    g = emptyGrid();
+    'CAT'.split('').forEach((ch, i) => { g[19][1 + i] = makeCell(ch, 'T'); });
+    res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, 9, 3);
+    const short = res.matchedWords[0];
+    assert.equal(short.word, 'CAT');
+    assert.equal(short.finalScore, 3 + 1 + 1, '3-letter word scores letter points only');
+    assert.equal(short.totalMult, 1);
+    assert.deepEqual(short.badges, []);
   }
   console.log('PASS: Same-color word bonus');
 

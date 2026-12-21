@@ -27,7 +27,7 @@ export const BASE_FALL_SPEED = 15;          // Level 1 steady fall speed (px/s)
 export const FALL_SPEED_PER_LEVEL = 2.0;    // Brisker step per level (every 10 words)
 export const FALL_SPEED_PER_SEC = 0.025;    // Steady time ramp (+1.5 px/s per minute)
 export const FALL_SPEED_PER_WORD = 0;       // Level-ups handle match progression cleanly
-export const MAX_FALL_SPEED = 50;           // High-level speed cap (~4.5 cells/s, still readable)
+export const MAX_FALL_SPEED = 80;           // Speed keeps rising with level until ~level 33 (~7 cells/s)
 export const SOFT_DROP_START_SPEED = 55;    // Immediate responsive starting speed when holding Down (px/s)
 export const SOFT_DROP_QUAD_ACCEL = 1600;   // Quadratic velocity ramp while holding Down (v = v0 + k*t^2, px/s^3)
 export const SOFT_DROP_MAX_SPEED = 1250;    // Terminal velocity cap while holding Down (px/s)
@@ -50,15 +50,19 @@ export const WILDCARD_MIN_PIECES = 6;          // Earliest piece count eligible 
 export const WILDCARD_COOLDOWN_PIECES = 12;    // Minimum pieces between random prize wildcards
 
 // Scoring constants
+// Word score = sum of letter points x this factor. 3-letter words score their
+// letter points only and take no multipliers (color, combo, chain); longer words
+// grow steeply so going for them is worth the risk. Level does not multiply score.
 export const WORD_LENGTH_MULT = {
-  3: 10,
-  4: 18,
-  5: 30,
-  6: 48,
-  7: 72,
-  8: 100,
-  9: 140,
+  3: 1,
+  4: 10,
+  5: 25,
+  6: 50,
+  7: 90,
+  8: 150,
+  9: 240,
 };
+export const BONUS_WORD_MIN_LEN = 4;         // Shorter words get no multipliers
 
 // Letter helper: chance a new piece is dealt to finish a 3-5 letter word on the board,
 // and chance one of the remaining pieces is a common 2-letter syllable.

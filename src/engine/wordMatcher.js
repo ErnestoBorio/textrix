@@ -7,6 +7,7 @@ import {
   MULT_CROSSWORD,
   MULT_SAME_COLOR,
   WILDCARD_MIN_WORD_LEN,
+  BONUS_WORD_MIN_LEN,
 } from '../config.js';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -177,6 +178,7 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
  * intersecting `activeCells`, computes stacked
  * Scrabble multipliers, and identifies 4+ letter blast tiles.
  */
+// `level` is kept in the signature for callers; it no longer multiplies scores.
 export function evaluateBoard(grid, activeCells, dictSet, langPack, level, cascadeChain) {
   const activeRows = new Set();
   const activeCols = new Set();
@@ -243,26 +245,18 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
 
   for (const m of matchedWords) {
     const badges = [];
-    let extraMult = level * chainMult;
+    // Short (3-letter) words score their letter points only: no multipliers at all
+    const bonusEligible = m.length >= BONUS_WORD_MIN_LEN;
+    const combo = bonusEligible && hasCrossword;
+    const color = bonusEligible && m.sameColor;
+    const chain = bonusEligible ? chainMult : 1;
 
-    if (hasCrossword) {
-      extraMult *= MULT_CROSSWORD;
-      badges.push(`COMBO x${MULT_CROSSWORD}`);
-    }
-    if (m.sameColor) {
-      extraMult *= MULT_SAME_COLOR;
-      badges.push(`COLOR x${MULT_SAME_COLOR}`);
-    }
-    if (chainMult > 1) {
-      badges.push(`CHAIN x${chainMult}`);
-    }
+    if (combo) badges.push(`COMBO x${MULT_CROSSWORD}`);
+    if (color) badges.push(`COLOR x${MULT_SAME_COLOR}`);
+    if (chain > 1) badges.push(`CHAIN x${chain}`);
 
-    const totalMult = +(
-      (hasCrossword ? MULT_CROSSWORD : 1) *
-      (m.sameColor ? MULT_SAME_COLOR : 1) *
-      chainMult
-    ).toFixed(2);
-    const finalScore = Math.round(m.baseScore * extraMult);
+    const totalMult = (combo ? MULT_CROSSWORD : 1) * (color ? MULT_SAME_COLOR : 1) * chain;
+    const finalScore = Math.round(m.baseScore * totalMult);
     m.finalScore = finalScore;
     m.totalMult = totalMult;
     m.badges = badges;
