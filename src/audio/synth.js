@@ -731,6 +731,13 @@ export class RetroAudio {
         notes.forEach((f, i) => this._tone(f * shift, 'square', 0.11, 0.22, i * 0.05));
         break;
       }
+      case 'metal':
+        // Bright metallic clink: two high, short, slightly detuned pings
+        [1568, 2349].forEach((f, i) => {
+          this._tone(f, 'triangle', 0.09, 0.22, i * 0.03);
+          this._tone(f * 1.007, 'square', 0.03, 0.06, i * 0.03);
+        });
+        break;
       case 'blast':
         this._noise(0.22, 0.26);
         this._tone(180, 'sawtooth', 0.2, 0.22, 0, 55);

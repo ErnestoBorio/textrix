@@ -12,6 +12,8 @@ import {
   SOFT_DROP_MAX_SPEED,
   MULT_SAME_COLOR,
   WORD_LENGTH_MULT,
+  METAL_FROM_LEVEL,
+  MULT_METAL,
   NEXT_QUEUE_SIZE,
 } from '../src/config.js';
 import { LANGUAGES } from '../src/data/languages.js';
@@ -213,14 +215,59 @@ async function run() {
     // 3-letter word: letter points only, no color / chain / level multipliers
     g = emptyGrid();
     'CAT'.split('').forEach((ch, i) => { g[19][1 + i] = makeCell(ch, 'T'); });
-    res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, 9, 3);
+    res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, METAL_FROM_LEVEL - 1, 3);
     const short = res.matchedWords[0];
     assert.equal(short.word, 'CAT');
     assert.equal(short.finalScore, 3 + 1 + 1, '3-letter word scores letter points only');
     assert.equal(short.totalMult, 1);
     assert.deepEqual(short.badges, []);
+    assert.equal(res.clearSet.size, 3, 'Before the metal level, 3-letter words clear');
+    assert.equal(res.metalSet.size, 0);
   }
-  console.log('PASS: Same-color word bonus');
+  console.log('PASS: Same-color word bonus & flat 3-letter scoring');
+
+  // 4c. Metal: from METAL_FROM_LEVEL, 3-letter words stay as metal; metal only counts in 4+ words (x2)
+  {
+    let g = emptyGrid();
+    'CAT'.split('').forEach((ch, i) => { g[19][1 + i] = makeCell(ch, 'T'); });
+    let res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, METAL_FROM_LEVEL, 1);
+    assert.equal(res.matchedWords[0].word, 'CAT');
+    assert.equal(res.matchedWords[0].finalScore, 5, 'Metal word still scores its letter points');
+    assert.ok(res.matchedWords[0].badges.includes('METAL'));
+    assert.equal(res.clearSet.size, 0, '3-letter word does not clear from the metal level on');
+    assert.deepEqual([...res.metalSet].sort(), ['19,1', '19,2', '19,3']);
+
+    // The board turns them to metal after the flash
+    const mb = new Board(0, LANGUAGES.en, en.words);
+    mb.grid = g;
+    mb.level = METAL_FROM_LEVEL;
+    mb.pendingClear = res;
+    mb._executeClearAndStartCascade();
+    assert.equal(mb.grid[19][1].metal, true);
+    assert.equal(mb.grid[19][1].colorId, 'METAL');
+
+    // A metal block can't be part of another 3-letter word: C over metal A over T
+    g = emptyGrid();
+    g[17][0] = makeCell('C', 'I');
+    g[18][0] = { ...makeCell('A', 'METAL'), metal: true };
+    g[19][0] = makeCell('T', 'O');
+    res = evaluateBoard(g, new Set(['17,0']), en.words, LANGUAGES.en, METAL_FROM_LEVEL, 1);
+    assert.equal(res.matchedWords.length, 0, 'CAT through a metal A does not match');
+
+    // ...but a 4+ letter word through metal blocks clears them and scores x MULT_METAL
+    g = emptyGrid();
+    'CAT'.split('').forEach((ch, i) => { g[19][1 + i] = { ...makeCell(ch, 'METAL'), metal: true }; });
+    g[19][4] = makeCell('S', 'O');
+    res = evaluateBoard(g, new Set(['19,4']), en.words, LANGUAGES.en, METAL_FROM_LEVEL, 1);
+    const cats = res.matchedWords[0];
+    assert.equal(cats.word, 'CATS');
+    assert.ok(cats.badges.includes(`METAL x${MULT_METAL}`));
+    assert.equal(cats.sameColor, false, 'Metal is not a color');
+    assert.equal(cats.finalScore, cats.baseScore * MULT_METAL);
+    assert.ok(res.clearSet.has('19,1') && res.clearSet.has('19,4'), 'Metal blocks clear in a 4+ word');
+    assert.equal(res.metalSet.size, 0);
+  }
+  console.log('PASS: Metal 3-letter words');
 
 
   // 5. Tie-break equal-length overlap by score

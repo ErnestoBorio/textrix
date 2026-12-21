@@ -630,7 +630,7 @@ export class Board {
       const badgeLine = m.badges.length > 0 ? m.badges.slice(0, 2).join(' ') : `+${m.finalScore}`;
       const mainLine = `${m.word} +${m.finalScore}`;
       const subLine = m.badges.length > 0 ? badgeLine : (multTag ? multTag.trim() : '');
-      const color = m.length >= 6 ? '#ffd000' : '#a8ff78';
+      const color = m.badges.includes('METAL') ? '#d8e2f2' : (m.length >= 6 ? '#ffd000' : '#a8ff78');
 
       const px = (avgC + 0.5) * TILE;
       const popH = subLine ? 19 : 11;
@@ -652,6 +652,9 @@ export class Board {
       chain: this.cascadeChain,
       maxLen: Math.max(...result.matchedWords.map((w) => w.length)),
     });
+    if (result.metalSet.size > 0) {
+      this._emitSfx('metal');
+    }
     if (result.blastSet.size > 0) {
       this._emitSfx('blast');
       this.shakeTimer = 0.24;
@@ -675,6 +678,15 @@ export class Board {
   _executeClearAndStartCascade() {
     const res = this.pendingClear;
     this.pendingClear = null;
+
+    for (const key of res.metalSet || []) {
+      const [r, c] = key.split(',').map(Number);
+      const cell = this.grid[r][c];
+      if (!cell) continue;
+      cell.metal = true;
+      cell.colorId = 'METAL';
+      this._spawnSparks((c + 0.5) * TILE, (r + 0.5) * TILE, '#e8f0ff', 3);
+    }
 
     for (const key of res.clearSet) {
       const [r, c] = key.split(',').map(Number);

@@ -113,6 +113,10 @@ function resolvePlacement(grid, x, rot, letters, dict, lang, level) {
     score += res.totalWordScore;
     words.push(...res.matchedWords.map((m) => m.word));
     blasts += res.blastSet.size;
+    for (const k of res.metalSet || []) {
+      const [r, c] = k.split(',').map(Number);
+      g[r][c] = { ...g[r][c], metal: true, colorId: 'METAL' };
+    }
     for (const k of res.clearSet) {
       const [r, c] = k.split(',').map(Number);
       g[r][c] = null;

@@ -8,6 +8,8 @@ import {
   MULT_SAME_COLOR,
   WILDCARD_MIN_WORD_LEN,
   BONUS_WORD_MIN_LEN,
+  METAL_FROM_LEVEL,
+  MULT_METAL,
 } from '../config.js';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -18,7 +20,7 @@ function cellKey(r, c) {
 
 function isSameColor(slice) {
   const first = slice[0].cell.colorId;
-  if (!first || first === 'CURSED') return false;
+  if (!first || first === 'CURSED' || first === 'METAL') return false;
   return slice.every((item) => item.cell.colorId === first);
 }
 
@@ -104,6 +106,8 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
       const slice = run.slice(s, s + len);
       // Wildcards (*) only count in 4+ letter words, so they aren't wasted on short ones
       if (len < WILDCARD_MIN_WORD_LEN && slice.some((item) => item.cell.letter === '*')) continue;
+      // Metal blocks (left by earlier 3-letter words) only count in 4+ letter words
+      if (len < BONUS_WORD_MIN_LEN && slice.some((item) => item.cell.metal)) continue;
 
       const word = resolveWord(slice, dictSet, langPack);
       if (!word) continue;
@@ -121,6 +125,7 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
         usedWildcard: chosenSlice.some((item) => item.cell.letter === '*'),
         sameColor: isSameColor(chosenSlice),
         cells: chosenSlice.map((item) => ({ r: item.r, c: item.c })),
+        usesMetal: chosenSlice.some((item) => item.cell.metal),
         ...chosenInfo,
       });
     }
@@ -164,7 +169,6 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
  * (vertical) intersecting `activeCells`, computes stacked
  * Scrabble multipliers, and identifies 4+ letter blast tiles.
  */
-// `level` is kept in the signature for callers; it no longer multiplies scores.
 export function evaluateBoard(grid, activeCells, dictSet, langPack, level, cascadeChain) {
   const activeRows = new Set();
   const activeCols = new Set();
@@ -221,10 +225,14 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
   const brokenRockSet = new Set();
   let earnedWildcard = false;
 
+  // From METAL_FROM_LEVEL on, short words stay on the board and turn to metal
+  const metalOn = level >= METAL_FROM_LEVEL;
+  const turnsMetal = (m) => metalOn && m.length < BONUS_WORD_MIN_LEN;
+
   for (const m of matchedWords) {
     for (const pos of m.cells) {
       const k = cellKey(pos.r, pos.c);
-      clearSet.add(k);
+      if (!turnsMetal(m)) clearSet.add(k);
       wordCellSet.add(k);
     }
   }
@@ -236,12 +244,16 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
     const combo = bonusEligible && hasCrossword;
     const color = bonusEligible && m.sameColor;
     const chain = bonusEligible ? chainMult : 1;
+    const metal = bonusEligible && m.usesMetal;
 
+    if (turnsMetal(m)) badges.push('METAL');
+    if (metal) badges.push(`METAL x${MULT_METAL}`);
     if (combo) badges.push(`COMBO x${MULT_CROSSWORD}`);
     if (color) badges.push(`COLOR x${MULT_SAME_COLOR}`);
     if (chain > 1) badges.push(`CHAIN x${chain}`);
 
-    const totalMult = (combo ? MULT_CROSSWORD : 1) * (color ? MULT_SAME_COLOR : 1) * chain;
+    const totalMult =
+      (metal ? MULT_METAL : 1) * (combo ? MULT_CROSSWORD : 1) * (color ? MULT_SAME_COLOR : 1) * chain;
     const finalScore = Math.round(m.baseScore * totalMult);
     m.finalScore = finalScore;
     m.totalMult = totalMult;
@@ -292,10 +304,21 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
     }
   }
 
+  // Short-word blocks that nothing else clears this step turn to metal
+  const metalSet = new Set();
+  for (const m of matchedWords) {
+    if (!turnsMetal(m)) continue;
+    for (const pos of m.cells) {
+      const k = cellKey(pos.r, pos.c);
+      if (!clearSet.has(k)) metalSet.add(k);
+    }
+  }
+
   return {
     matchedWords,
     totalWordScore,
     clearSet,
+    metalSet,
     blastSet,
     brokenRockSet,
     hasCrossword,

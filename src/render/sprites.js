@@ -374,6 +374,18 @@ export class SpriteBank {
     return c;
   }
 
+  // Base block plus a diagonal glint across the face, so metal reads as steel
+  _bakeMetalBlock(palette) {
+    const c = this._bakeBaseBlock(palette);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = palette.light;
+    for (let i = 0; i < 5; i++) ctx.fillRect(2 + i, 6 - i, 1, 1);
+    ctx.fillStyle = palette.highlight;
+    for (let i = 0; i < 3; i++) ctx.fillRect(3 + i, 7 - i, 1, 1);
+    ctx.fillRect(2, 2, 1, 1);
+    return c;
+  }
+
   _bakeGraniteBlock(palette, pattern) {
     const c = makeCanvas(TILE, TILE);
     const ctx = c.getContext('2d');
@@ -401,6 +413,8 @@ export class SpriteBank {
       if (id === 'GARBAGE') {
         this.stoneVariants = GRANITE_PATTERNS.map((pat) => this._bakeGraniteBlock(pal, pat));
         this.blockBases.set(id, this.stoneVariants[0]);
+      } else if (id === 'METAL') {
+        this.blockBases.set(id, this._bakeMetalBlock(pal));
       } else {
         this.blockBases.set(id, this._bakeBaseBlock(pal));
       }
