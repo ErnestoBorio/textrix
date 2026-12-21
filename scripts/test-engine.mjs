@@ -287,7 +287,7 @@ async function run() {
   }
   console.log('PASS: 2P Versus cursed letter rows, rare-letter curse & counter-cancel');
 
-  // 8. Rows and columns read both ways (no bonus); diagonals do not. Palindromes count once.
+  // 8. Forward-only reading: L->R and T->B match; backwards and diagonals do not. Palindromes count once.
   {
     // Forward horizontal C A T -> CAT
     let g = emptyGrid();
@@ -304,10 +304,7 @@ async function run() {
     g[19][1] = makeCell('A', 'O');
     g[19][2] = makeCell('C', 'S');
     res = evaluateBoard(g, new Set(['19,2']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(res.matchedWords.length, 1, 'Right-to-left words match');
-    assert.equal(res.matchedWords[0].word, 'CAT', 'T A C read right-to-left is CAT');
-    assert.equal(res.matchedWords[0].isBackward, true);
-    assert.equal(res.matchedWords[0].finalScore, res.matchedWords[0].baseScore, 'No bonus for backwards words');
+    assert.equal(res.matchedWords.length, 0, 'Right-to-left words do not match');
 
     // Top-to-bottom C(17,0), A(18,0), T(19,0) -> CAT
     g = emptyGrid();
@@ -324,8 +321,7 @@ async function run() {
     g[18][0] = makeCell('A', 'O');
     g[19][0] = makeCell('C', 'S');
     res = evaluateBoard(g, new Set(['17,0']), en.words, LANGUAGES.en, 1, 1);
-    assert.equal(res.matchedWords.length, 1, 'Bottom-to-top words match');
-    assert.equal(res.matchedWords[0].word, 'CAT', 'Bottom-to-top reads CAT');
+    assert.equal(res.matchedWords.length, 0, 'Bottom-to-top words do not match');
 
     // Diagonals (either direction) must NOT match
     g = emptyGrid();
@@ -352,7 +348,7 @@ async function run() {
     assert.equal(res.matchedWords.length, 1, 'Palindrome OSO counted once, not duplicated');
     assert.equal(res.matchedWords[0].word, 'OSO');
   }
-  console.log('PASS: Rows/columns read both ways, no diagonals + palindromes');
+  console.log('PASS: Forward-only reading (L->R, T->B; no backwards or diagonals) + palindromes');
 
   // 9. 4-way 90-degree rotation, right-wall kick & uneven-terrain split gravity
   {

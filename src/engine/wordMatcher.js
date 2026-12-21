@@ -79,7 +79,7 @@ function scoreCandidate(word, langPack) {
 
 /**
  * Given a contiguous run of letter cells along a single axis (H or V),
- * read in either direction, selects the optimal
+ * reading forward only (left-to-right or top-to-bottom), selects the optimal
  * non-overlapping subset of valid maximal words covering activeCells:
  *   1. Maximizes total matched letter count
  *   2. Prefers the longest single word
@@ -105,25 +105,12 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
       // Wildcards (*) only count in 4+ letter words, so they aren't wasted on short ones
       if (len < WILDCARD_MIN_WORD_LEN && slice.some((item) => item.cell.letter === '*')) continue;
 
-      // Read the slice both ways (L->R / R->L, T->B / B->T) and keep the better word
-      const revSlice = slice.slice().reverse();
-      const fwdWord = resolveWord(slice, dictSet, langPack);
-      const revWord = resolveWord(revSlice, dictSet, langPack);
-      if (!fwdWord && !revWord) continue;
+      const word = resolveWord(slice, dictSet, langPack);
+      if (!word) continue;
 
-      let chosenWord = fwdWord;
-      let chosenSlice = slice;
-      let chosenInfo = fwdWord ? scoreCandidate(fwdWord, langPack) : null;
-      let isBackward = false;
-      if (revWord && revWord !== fwdWord) {
-        const revInfo = scoreCandidate(revWord, langPack);
-        if (!chosenInfo || revInfo.baseScore > chosenInfo.baseScore) {
-          chosenWord = revWord;
-          chosenSlice = revSlice;
-          chosenInfo = revInfo;
-          isBackward = true;
-        }
-      }
+      const chosenWord = word;
+      const chosenSlice = slice;
+      const chosenInfo = scoreCandidate(word, langPack);
 
       byEnd[s + len].push({
         start: s,
@@ -131,7 +118,6 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
         length: len,
         word: chosenWord,
         orientation,
-        isBackward,
         usedWildcard: chosenSlice.some((item) => item.cell.letter === '*'),
         sameColor: isSameColor(chosenSlice),
         cells: chosenSlice.map((item) => ({ r: item.r, c: item.c })),
@@ -174,8 +160,8 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
 }
 
 /**
- * Detects maximal words along rows and columns, read either way,
- * intersecting `activeCells`, computes stacked
+ * Detects maximal words reading left-to-right (horizontal) or top-to-bottom
+ * (vertical) intersecting `activeCells`, computes stacked
  * Scrabble multipliers, and identifies 4+ letter blast tiles.
  */
 // `level` is kept in the signature for callers; it no longer multiplies scores.

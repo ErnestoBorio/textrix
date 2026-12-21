@@ -247,7 +247,7 @@ export class PieceBag {
 
   /**
    * Tries every drop spot on `grid` and returns a 2-letter pair (top/left first)
-   * whose letters would complete a real 3..5-letter word there (read either way), or null.
+   * whose letters would complete a real 3..5-letter word there, or null.
    * When only one of the two blocks is needed, the other gets a normal letter.
    */
   _pickBoardFinisherPair(grid) {
@@ -282,13 +282,11 @@ export class PieceBag {
         // Windows of 3..FINISHER_MAX_LEN that cover a placed cell and no gaps
         for (let start = 0; start < len; start++) {
           for (let wl = 3; wl <= FINISHER_MAX_LEN && start + wl <= len; wl++) {
-            const fwd = cells.slice(start, start + wl);
-            if (fwd.includes('#')) break;
-            if (!fwd.some((x) => x === 0 || x === 1)) continue;
+            const win = cells.slice(start, start + wl);
+            if (win.includes('#')) break;
+            if (!win.some((x) => x === 0 || x === 1)) continue;
             const words = idx.wordsByLength.get(wl);
             if (!words) continue;
-            // Words read both ways, so try the window forwards and backwards
-            for (const win of [fwd, fwd.slice().reverse()])
             for (const w of words) {
               const pair = [null, null];
               let ok = true;
