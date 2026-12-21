@@ -249,13 +249,16 @@ async function run() {
     assert.equal(mb.state, 'playing', 'No clear flash when nothing clears');
     assert.ok(mb.activePiece, 'Next piece spawns right away');
 
-    // A metal block can't be part of another 3-letter word: C over metal A over T
+    // A metal block can be part of another 3-letter word; the new letters turn metal too
     g = emptyGrid();
     g[17][0] = makeCell('C', 'I');
     g[18][0] = { ...makeCell('A', 'METAL'), metal: true };
     g[19][0] = makeCell('T', 'O');
     res = evaluateBoard(g, new Set(['17,0']), en.words, LANGUAGES.en, METAL_FROM_LEVEL, 1);
-    assert.equal(res.matchedWords.length, 0, 'CAT through a metal A does not match');
+    assert.equal(res.matchedWords[0].word, 'CAT', 'CAT through a metal A matches');
+    assert.equal(res.matchedWords[0].finalScore, 5, 'No metal bonus for 3-letter words');
+    assert.equal(res.clearSet.size, 0);
+    assert.ok(res.metalSet.has('17,0') && res.metalSet.has('19,0'));
 
     // ...but a 4+ letter word through metal blocks clears them and scores x MULT_METAL
     g = emptyGrid();

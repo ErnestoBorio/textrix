@@ -106,8 +106,6 @@ function solveRun(run, activeCells, dictSet, langPack, orientation) {
       const slice = run.slice(s, s + len);
       // Wildcards (*) only count in 4+ letter words, so they aren't wasted on short ones
       if (len < WILDCARD_MIN_WORD_LEN && slice.some((item) => item.cell.letter === '*')) continue;
-      // Metal blocks (left by earlier 3-letter words) only count in 4+ letter words
-      if (len < BONUS_WORD_MIN_LEN && slice.some((item) => item.cell.metal)) continue;
 
       const word = resolveWord(slice, dictSet, langPack);
       if (!word) continue;

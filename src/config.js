@@ -64,8 +64,9 @@ export const WORD_LENGTH_MULT = {
 };
 export const BONUS_WORD_MIN_LEN = 4;         // Shorter words get no multipliers
 // From this level on (1 = from the start), 3-letter words don't clear: their blocks turn to metal.
-// Metal blocks can't form another 3-letter word, but a 4+ letter word that
-// uses any of them scores x MULT_METAL. Blasts clear metal like any block.
+// Metal blocks still take part in words; a 3-letter word through them stays
+// metal, and a 4+ letter word that uses any of them clears them and scores
+// x MULT_METAL. Blasts clear metal like any block.
 export const METAL_FROM_LEVEL = 1;
 export const MULT_METAL = 2;
 

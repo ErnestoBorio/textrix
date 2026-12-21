@@ -2,6 +2,9 @@ import { PIECE_TYPES } from '../data/palettes.js';
 
 import { FINISHER_BIAS_CHANCE, BIGRAM_PAIR_CHANCE } from '../config.js';
 
+// How much more often the helper picks a finish of each length (3-letter words only turn to metal)
+const FINISHER_LEN_WEIGHT = { 3: 1, 4: 4, 5: 6 };
+
 const FINISHER_MAX_LEN = 5; // longest word the helper tries to complete
 
 // Cached per dictionary Set so 2P VS and rematches share the index at zero extra cost
@@ -248,6 +251,7 @@ export class PieceBag {
   /**
    * Tries every drop spot on `grid` and returns a 2-letter pair (top/left first)
    * whose letters would complete a real 3..5-letter word there, or null.
+   * Longer finishes are favored (FINISHER_LEN_WEIGHT).
    * When only one of the two blocks is needed, the other gets a normal letter.
    */
   _pickBoardFinisherPair(grid) {
@@ -297,7 +301,10 @@ export class PieceBag {
                   else pair[x] = w[k];
                 } else if (x !== w[k]) ok = false;
               }
-              if (ok) candidates.push(pair);
+              if (ok) {
+                pair.len = wl;
+                candidates.push(pair);
+              }
             }
           }
         }
@@ -308,7 +315,18 @@ export class PieceBag {
     const key = (p) => `${p[0] || '_'}${p[1] || '_'}`;
     const filtered = candidates.filter((p) => key(p) !== this.lastAssistedPair);
     const pool = filtered.length > 0 ? filtered : candidates;
-    const pick = pool[Math.floor(Math.random() * pool.length)];
+    // Weighted pick: longer finishes are much more likely
+    let total = 0;
+    for (const p of pool) total += FINISHER_LEN_WEIGHT[p.len] || 1;
+    let roll = Math.random() * total;
+    let pick = pool[pool.length - 1];
+    for (const p of pool) {
+      roll -= FINISHER_LEN_WEIGHT[p.len] || 1;
+      if (roll <= 0) {
+        pick = p;
+        break;
+      }
+    }
     this.lastAssistedPair = key(pick);
     const out = [];
     for (const ch of pick) {
