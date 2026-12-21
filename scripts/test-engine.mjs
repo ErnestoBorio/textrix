@@ -306,6 +306,7 @@ async function run() {
     board.grid[18][1] = makeCell('O', 'S');
     board.grid[18][2] = makeCell('G', 'S');
 
+    board.level = METAL_FROM_LEVEL - 1; // 3-letter words clear here (below the metal level)
     board.cascadeChain = 1;
     board._evaluateAfterChange(new Set(['19,0', '19,1', '19,2']));
     assert.equal(board.recentWords[0].word, 'CAT');
@@ -688,6 +689,7 @@ async function run() {
     // Landing a tile at dangerRow+3 that completes a word does NOT activate danger or fire siren during clear/cascade
     board.grid = emptyGrid();
     board.update(0.05); // reset dangerActive to false
+    board.level = METAL_FROM_LEVEL - 1; // CAT clears here (below the metal level)
     const sirensBeforeClear = dangerSfx.filter((s) => s === 'danger').length;
     const alertRow = board.dangerRow + DANGER_ALERT_ROWS;
     board.grid[alertRow + 1][2] = makeCell('A', 'I');
@@ -762,10 +764,11 @@ async function run() {
     board._lockActivePiece();
     assert.equal(board.state, 'playing', 'Landing on dangerRow itself does not trigger Game Over yet');
 
-    // Clutch save: placing a block on the row ABOVE dangerRow that forms a vertical word (CAT) clears it -> survives!
+    // Clutch save: placing a block on the row ABOVE dangerRow that forms a vertical word (CATS) clears it -> survives!
+    // (A 4-letter word, since 3-letter words turn to metal instead of clearing.)
     board.grid = emptyGrid();
     for (let r = curDanger; r < ROWS; r++) {
-      board.grid[r][3] = makeCell(r === curDanger ? 'A' : r === curDanger + 1 ? 'T' : 'Q', 'I');
+      board.grid[r][3] = makeCell(['A', 'T', 'S'][r - curDanger] || 'Q', 'I');
     }
     board.activePiece = {
       type: 'O', size: 1, rotation: 0, x: 3, y: (curDanger - 1) * TILE,

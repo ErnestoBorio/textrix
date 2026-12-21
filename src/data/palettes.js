@@ -88,7 +88,7 @@ export const PIECE_PALETTES = {
     text: '#222324',
     textShadow: '#929290',
   },
-  // Polished steel: blocks of 3-letter words matched from level 5 on
+  // Polished steel: blocks of matched 3-letter words
   METAL: {
     id: 'METAL',
     base: '#a9b6c8',
