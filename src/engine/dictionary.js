@@ -1,6 +1,7 @@
 import { LANGUAGES } from '../data/languages.js';
 
 const dictCache = new Map();
+const commonByDict = new WeakMap(); // dictionary Set -> Set of its everyday words
 
 function base64ToUint8Array(base64) {
   const binary = atob(base64);
@@ -43,7 +44,7 @@ function frontDecodeToSet(encoded) {
 
 /**
  * Loads (and caches) a language's decompressed word Set.
- * Returns { code, words: Set<string>, count: number }.
+ * Returns { code, words: Set<string>, common: Set<string>, count: number }.
  */
 export async function loadDictionary(langCode) {
   if (dictCache.has(langCode)) {
@@ -53,12 +54,18 @@ export async function loadDictionary(langCode) {
   if (!pack) {
     throw new Error(`Unknown language pack: ${langCode}`);
   }
-  const compressed = base64ToUint8Array(pack.dict.data);
-  const encoded = await inflateRawBytes(compressed);
-  const words = frontDecodeToSet(encoded);
-  const entry = { code: langCode, words, count: words.size };
+  const unpack = async (base64) => frontDecodeToSet(await inflateRawBytes(base64ToUint8Array(base64)));
+  const words = await unpack(pack.dict.data);
+  const common = await unpack(pack.dict.common);
+  commonByDict.set(words, common);
+  const entry = { code: langCode, words, common, count: words.size };
   dictCache.set(langCode, entry);
   return entry;
+}
+
+/** The everyday words of a loaded dictionary Set (the whole set if it has no such list). */
+export function commonWordsOf(dictSet) {
+  return commonByDict.get(dictSet) || dictSet;
 }
 
 export function getCachedDictionary(langCode) {

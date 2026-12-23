@@ -10,6 +10,7 @@ import {
   CANVAS_2P_W,
   CANVAS_2P_H,
   NEXT_QUEUE_SIZE,
+  HINT_DELAY,
 } from '../config.js';
 import { PIECE_TYPES } from '../data/palettes.js';
 import { LANGUAGES, LANGUAGE_ORDER, ENABLED_LANGUAGES } from '../data/languages.js';
@@ -216,6 +217,9 @@ export class Renderer {
       }
     }
 
+    // Word hint for a stuck player, under the falling piece
+    if (board.hint && board.activePiece && board.hint.age >= HINT_DELAY) this._drawHint(board.hint, ox, oy);
+
     // 3. Active falling 2-block vertical piece (with 3D Z-axis flip animation into camera)
     if (board.activePiece) {
       this._drawActivePiece(board.activePiece, ox, oy);
@@ -250,6 +254,25 @@ export class Renderer {
         ]);
       }
     }
+  }
+
+  // Pulsing outline around the hinted word: solid on its letters, dotted where the piece goes
+  _drawHint(hint, ox, oy) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = 0.7 + 0.3 * Math.sin(hint.age * 6);
+    for (const { r, c, empty } of hint.cells) {
+      ctx.fillStyle = empty ? '#ffe066' : '#ffffff'; // yellow would vanish on a yellow block
+      const x = ox + c * TILE;
+      const y = oy + r * TILE;
+      for (let i = 0; i < TILE; i += empty ? 2 : 1) {
+        ctx.fillRect(x + i, y, 1, 1);
+        ctx.fillRect(x + i, y + TILE - 1, 1, 1);
+        ctx.fillRect(x, y + i, 1, 1);
+        ctx.fillRect(x + TILE - 1, y + i, 1, 1);
+      }
+    }
+    ctx.restore();
   }
 
   // Centers a block of lines as a whole, keeping every line on the same 8px

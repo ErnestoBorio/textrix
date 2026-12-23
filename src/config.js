@@ -73,10 +73,14 @@ export const MULT_METAL = 2;
 export const METAL_LASTS_PIECES = 8;
 export const CRUMBLE_FLASH_DURATION = 0.24;  // Shorter than a word's flash: nothing to read, keep the game moving
 
-// Letter helper: chance a new piece is dealt to finish a 3-5 letter word on the board,
+// Letter helper: chance a new piece is dealt to finish an everyday 3-5 letter word on the board,
 // and chance one of the remaining pieces is a common 2-letter syllable.
-export const FINISHER_BIAS_CHANCE = 0.28;
+export const FINISHER_BIAS_CHANCE = 0.45;
 export const BIGRAM_PAIR_CHANCE = 0.38;
+// Word hint: after this many pieces in a row without a word, outline a spot where the
+// current piece makes one (HINT_DELAY seconds after it appears). Infinity turns hints off.
+export const HINT_AFTER_PIECES = 2;
+export const HINT_DELAY = 1.2;
 export const WILDCARD_MIN_WORD_LEN = 4;      // Wildcards (*) only match in words this long or longer
 export const MULT_SAME_COLOR = 2;           // Every letter of the word is the same block color
 export const MULT_CROSSWORD = 2;            // Two or more simultaneous words in one step (COMBO)

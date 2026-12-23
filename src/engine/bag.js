@@ -1,9 +1,10 @@
 import { PIECE_TYPES } from '../data/palettes.js';
 
 import { FINISHER_BIAS_CHANCE, BIGRAM_PAIR_CHANCE } from '../config.js';
+import { commonWordsOf } from './dictionary.js';
 
 // How much more often the helper picks a finish of each length (3-letter words only turn to metal)
-const FINISHER_LEN_WEIGHT = { 3: 1, 4: 4, 5: 6 };
+const FINISHER_LEN_WEIGHT = { 3: 2, 4: 4, 5: 4 };
 
 const FINISHER_MAX_LEN = 5; // longest word the helper tries to complete
 
@@ -50,9 +51,9 @@ function getFourLetterIndex(dictionarySet) {
 
   const commonBigrams = ranked.map(([pair]) => pair);
 
-  // Short words by length, for matching board patterns like "CA_" or "_?TS"
+  // Everyday short words by length (a finish the player doesn't know is no help), for matching board patterns like "CA_" or "_?TS"
   const wordsByLength = new Map();
-  for (const w of dictionarySet) {
+  for (const w of commonWordsOf(dictionarySet)) {
     if (w.length < 3 || w.length > FINISHER_MAX_LEN) continue;
     if (!wordsByLength.has(w.length)) wordsByLength.set(w.length, []);
     wordsByLength.get(w.length).push(w);
@@ -78,7 +79,7 @@ function columnTop(grid, col) {
  * Every spot a 2-block piece can be hard-dropped to: vertical in each column,
  * horizontal across each pair of columns. Returns the two target cells.
  */
-function dropPlacements(grid) {
+export function dropPlacements(grid) {
   const rows = grid.length;
   const cols = grid[0].length;
   const tops = [];
@@ -250,7 +251,7 @@ export class PieceBag {
 
   /**
    * Tries every drop spot on `grid` and returns a 2-letter pair (top/left first)
-   * whose letters would complete a real 3..5-letter word there, or null.
+   * whose letters would complete an everyday 3..5-letter word there, or null.
    * Longer finishes are favored (FINISHER_LEN_WEIGHT).
    * When only one of the two blocks is needed, the other gets a normal letter.
    */

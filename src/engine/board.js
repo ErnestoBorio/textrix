@@ -31,11 +31,13 @@ import {
   WILDCARD_MIN_PIECES,
   WILDCARD_COOLDOWN_PIECES,
   WORDS_PER_LEVEL,
+  HINT_AFTER_PIECES,
   MIN_WORD_LEN,
   MAX_WORD_LEN,
 } from '../config.js';
 import { PieceBag } from './bag.js';
 import { evaluateBoard } from './wordMatcher.js';
+import { findWordHint } from './hint.js';
 
 // 4-way 90-degree clockwise orientations for the 2-block piece (cells[0] = A, cells[1] = B)
 const PIECE_2_ROTATIONS = [
@@ -87,6 +89,8 @@ export class Board {
     this.lettersFallen = 0;
     this.piecesSpawned = 0;
     this.piecesSinceWildcard = 0;
+    this.piecesWithoutWord = 0; // pieces locked since the last word
+    this.hint = null; // { word, cells, age } while the player is stuck, see findWordHint
     this.maxChain = 0;
     this.longestWord = '';
     this.bestWordScore = 0;
@@ -360,6 +364,13 @@ export class Board {
 
     if (this._collidesAtPixel(spawnX, spawnY, next.cells)) {
       this._triggerGameOver();
+      return;
+    }
+
+    // The grid can't change while this piece falls, so one search per piece is enough
+    if (this.piecesWithoutWord >= HINT_AFTER_PIECES) {
+      const found = findWordHint(this.grid, next.cells, this.dictSet, this.langPack, this.level, this.dangerRow);
+      this.hint = found ? { ...found, age: 0 } : null;
     }
   }
 
@@ -537,6 +548,8 @@ export class Board {
     }
 
     this.lettersFallen += p.cells.length;
+    this.piecesWithoutWord++;
+    this.hint = null;
 
     this.activePiece = null;
     this.pendingEndOfTurnLock = true;
@@ -633,6 +646,7 @@ export class Board {
 
     this.score += result.totalWordScore;
     this.wordsCount += result.matchedWords.length;
+    this.piecesWithoutWord = 0;
     if (this.cascadeChain > this.maxChain) this.maxChain = this.cascadeChain;
 
     let leveledUp = false;
@@ -966,6 +980,7 @@ export class Board {
     // State: 'playing' — smooth vertical descent of the 1-letter tile
     const p = this.activePiece;
     if (!p) return;
+    if (this.hint) this.hint.age += dt;
 
     const gravity = this.getGravitySpeed();
     const activeSoftDrop = this.softDropping;

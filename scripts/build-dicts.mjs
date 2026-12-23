@@ -21,6 +21,10 @@ const OUT_FILE = path.join(ROOT, 'src', 'data', 'generated-dicts.js');
 const MIN_LEN = 3;
 const MAX_LEN = 9;
 
+// How many of the most frequent words of each length count as "everyday" words.
+// The letter helper and the word hint prefer these over the rest of the dictionary.
+const COMMON_BY_LEN = { 3: 350, 4: 800, 5: 800 };
+
 const LANGUAGE_RULES = {
   en: {
     sourceFile: 'en_enable1.txt',
@@ -265,6 +269,19 @@ function buildLanguage(code, rule) {
   const deflated = zlib.deflateRawSync(Buffer.from(encoded, 'utf8'), { level: 9 });
   const base64 = deflated.toString('base64');
 
+  // Everyday words: the most frequent of each length, packed the same way
+  const common = [];
+  for (const [len, max] of Object.entries(COMMON_BY_LEN)) {
+    const ranked = sorted
+      .filter((w) => w.length === Number(len))
+      .sort((a, b) => ((freqMap && freqMap.get(b)) || 0) - ((freqMap && freqMap.get(a)) || 0));
+    common.push(...ranked.slice(0, max));
+  }
+  common.sort();
+  const commonBase64 = zlib
+    .deflateRawSync(Buffer.from(frontEncode(common), 'utf8'), { level: 9 })
+    .toString('base64');
+
   // Verify lossless round-trip
   const inflated = zlib.inflateRawSync(Buffer.from(base64, 'base64')).toString('utf8');
   const decoded = frontDecode(inflated);
@@ -276,10 +293,11 @@ function buildLanguage(code, rule) {
     `[${code}] ${sorted.length.toLocaleString()} words (${MIN_LEN}-${MAX_LEN} letters) -> ` +
     `front-coded ${(encoded.length / 1024).toFixed(1)} KB -> ` +
     `deflate-raw ${(deflated.length / 1024).toFixed(1)} KB -> ` +
-    `base64 ${(base64.length / 1024).toFixed(1)} KB`
+    `base64 ${(base64.length / 1024).toFixed(1)} KB, ` +
+    `${common.length} everyday words ${(commonBase64.length / 1024).toFixed(1)} KB`
   );
 
-  return { count: sorted.length, base64 };
+  return { count: sorted.length, base64, commonBase64 };
 }
 
 function main() {
@@ -297,6 +315,7 @@ function main() {
     lines.push(`  ${code}: {`);
     lines.push(`    count: ${data.count},`);
     lines.push(`    data: "${data.base64}",`);
+    lines.push(`    common: "${data.commonBase64}",`);
     lines.push('  },');
   }
   lines.push('};', '');

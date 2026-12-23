@@ -1004,6 +1004,66 @@ async function run() {
   }
   console.log('PASS: Q pieces come as QU');
 
+  // 20. Word hint: only when stuck, prefers everyday words, and never lies
+  {
+    const { HINT_AFTER_PIECES, TILE: T, ROWS: R } = await import('../src/config.js');
+    const { findWordHint } = await import('../src/engine/hint.js');
+    const { commonWordsOf } = await import('../src/engine/dictionary.js');
+    assert.ok(commonWordsOf(en.words).has('CAT') && commonWordsOf(es.words).has('CASA'), 'Everyday words loaded');
+    for (const lang of [en, es, pt, fr]) {
+      for (const w of lang.common) assert.ok(lang.words.has(w), `Everyday word ${w} is in the dictionary`);
+    }
+
+    const cell = (letter) => ({ letter, colorId: 'I' });
+    const g = emptyGrid();
+    g[19][2] = makeCell('C', 'I');
+    g[19][3] = makeCell('A', 'O');
+    const hint = findWordHint(g, [cell('T'), cell('X')], en.words, LANGUAGES.en, 1, 1);
+    assert.equal(hint.word, 'CAT');
+    assert.deepEqual(hint.cells.map((c) => c.empty), [false, false, true], 'Only the T is missing');
+    assert.equal(findWordHint(g, [cell('T'), cell('X')], en.words, LANGUAGES.en, 1, R), null, 'Nothing above the danger line');
+
+    // Play real games: whenever the hint needs both blocks, put them there and the word must match
+    const ROTS = [[[0, 0], [0, 1]], [[1, 1], [0, 1]], [[0, 1], [0, 0]], [[0, 1], [1, 1]]];
+    let followed = 0;
+    for (let game = 0; game < 30; game++) {
+      const lang = game % 2 ? 'en' : 'es';
+      const dict = game % 2 ? en.words : es.words;
+      let matched = [];
+      const b = new Board(0, LANGUAGES[lang], dict, { onMatch: (_i, m) => matched.push(...m.words.map((w) => w.word)) });
+      for (let n = 0; n < 150 && b.state === 'playing'; n++) {
+        if (b.piecesWithoutWord < HINT_AFTER_PIECES) assert.equal(b.hint, null, 'No hint before the player is stuck');
+        const p = b.activePiece;
+        const target = b.hint ? b.hint.cells.filter((c) => c.empty) : [];
+        const word = b.hint && b.hint.word;
+        const letterAt = (c) => word[b.hint.cells.indexOf(c)];
+        let rot = Math.floor(Math.random() * 4);
+        let x = Math.floor(Math.random() * 7);
+        const follow = target.length === 2 && !p.cells.some((c) => c.wildcard);
+        if (follow) {
+          const straight = p.cells[0].letter === letterAt(target[0]);
+          const horizontal = target[0].r === target[1].r;
+          rot = horizontal ? (straight ? 3 : 1) : (straight ? 0 : 2);
+          x = target[0].c;
+        }
+        p.x = x;
+        p.y = 0;
+        p.cells = p.cells.map((c, i) => ({ ...c, dx: ROTS[rot][i][0], dy: ROTS[rot][i][1] }));
+        if (b._collidesAtPixel(p.x, p.y, p.cells)) break;
+        p.y = b._findFloorPixelY(p.x, p.y, p.cells);
+        matched = [];
+        b._lockActivePiece();
+        for (let k = 0; k < 3000 && b.state !== 'playing' && b.state !== 'gameover'; k++) b.update(1 / 30);
+        if (follow) {
+          followed++;
+          assert.ok(matched.includes(word), `Hinted ${word} matched (got ${matched.join(' ') || 'nothing'})`);
+        }
+      }
+    }
+    assert.ok(followed > 20, `Followed enough hints (${followed})`);
+  }
+  console.log('PASS: Word hint when stuck (after a drought, everyday words first, always a real match)');
+
   console.log('\nALL ENGINE TESTS PASSED!');
 }
 
