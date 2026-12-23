@@ -374,6 +374,36 @@ export class SpriteBank {
     return c;
   }
 
+  /**
+   * Metal wearing out, stage 1..3: cracks run in from the edges and corners chip
+   * away. Cracks stay on the bevel, and are lighter next to the letter, so the
+   * letter is always readable.
+   */
+  _bakeWornMetalBlock(palette, stage) {
+    const c = this._bakeMetalBlock(palette);
+    const ctx = c.getContext('2d');
+    const crack = (pixels) => {
+      for (const [x, y] of pixels) {
+        const onRim = x === 0 || y === 0 || x === TILE - 1 || y === TILE - 1;
+        ctx.fillStyle = onRim ? palette.shadow : palette.dark;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    };
+    const chip = (pixels) => {
+      for (const [x, y] of pixels) ctx.clearRect(x, y, 1, 1);
+    };
+    crack([[7, 0], [7, 1], [8, 1], [9, 2], [0, 7], [1, 7], [1, 8]]);
+    if (stage >= 2) {
+      crack([[3, 10], [3, 9], [2, 9], [10, 6], [9, 6], [9, 7], [2, 0], [2, 1], [1, 2]]);
+      chip([[10, 0], [9, 0], [10, 1], [0, 10], [0, 9], [1, 10]]);
+    }
+    if (stage >= 3) {
+      crack([[5, 0], [5, 1], [0, 4], [1, 4], [6, 10], [6, 9], [9, 4], [8, 9]]);
+      chip([[0, 0], [1, 0], [0, 1], [10, 10], [9, 10], [10, 9], [8, 0], [0, 8], [10, 5]]);
+    }
+    return c;
+  }
+
   // Base block plus a diagonal glint across the face, so metal reads as steel
   _bakeMetalBlock(palette) {
     const c = this._bakeBaseBlock(palette);
@@ -415,12 +445,16 @@ export class SpriteBank {
         this.blockBases.set(id, this.stoneVariants[0]);
       } else if (id === 'METAL') {
         this.blockBases.set(id, this._bakeMetalBlock(pal));
+        for (let stage = 1; stage <= 3; stage++) {
+          this.blockBases.set(`METAL${stage}`, this._bakeWornMetalBlock(pal, stage));
+        }
       } else {
         this.blockBases.set(id, this._bakeBaseBlock(pal));
       }
     }
   }
 
+  /** `variant` picks the granite pattern for GARBAGE and the wear stage (0..3) for METAL. */
   getBlockSprite(colorId, letter, variant = 0) {
     const pal = PIECE_PALETTES[colorId] || PIECE_PALETTES.I;
     if (colorId === 'GARBAGE') {
@@ -430,12 +464,13 @@ export class SpriteBank {
       return this.blockBases.get(pal.id);
     }
 
-    const key = `${pal.id}:${letter}`;
+    const baseId = colorId === 'METAL' && variant > 0 ? `METAL${variant}` : pal.id;
+    const key = `${baseId}:${letter}`;
     let sprite = this.letterBlocks.get(key);
     if (!sprite) {
       sprite = makeCanvas(TILE, TILE);
       const ctx = sprite.getContext('2d');
-      ctx.drawImage(this.blockBases.get(pal.id), 0, 0);
+      ctx.drawImage(this.blockBases.get(baseId), 0, 0);
       // Center the fantasy.png glyph inside the 11x11 tile (2..8, 2..8);
       // Ç uses row 7 for its cedilla tail, so preserve all 8 vertical rows for it.
       const glyphH = letter === 'Ç' ? FONT_CELL_SIZE : FONT_TILE_GLYPH_SIZE;

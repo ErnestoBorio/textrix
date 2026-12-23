@@ -757,6 +757,12 @@ export class RetroAudio {
         this._noise(0.12, 0.18);
         this._tone(110, 'square', 0.12, 0.22, 0, 65);
         break;
+      case 'crumble':
+        // Old metal falling apart: short grit under two falling clinks
+        this._noise(0.12, 0.14);
+        this._tone(1250, 'triangle', 0.09, 0.1, 0, 520);
+        this._tone(840, 'triangle', 0.12, 0.1, 0.05, 300);
+        break;
       case 'rockBreak':
         // Heavy stony crunch when a word breaks rock blocks
         this._noise(0.15, 0.22);

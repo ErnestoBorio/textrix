@@ -22,6 +22,8 @@ import {
   SOFT_DROP_LOCK_DELAY,
   MAX_LOCK_RESETS,
   CLEAR_FLASH_DURATION,
+  CRUMBLE_FLASH_DURATION,
+  METAL_LASTS_PIECES,
   CASCADE_FALL_SPEED,
   ROT_ANIM_DURATION,
   POPUP_DURATION,
@@ -545,6 +547,7 @@ export class Board {
       return;
     }
 
+    this._ageMetal();
     this.cascadeChain = 1;
     this._evaluateAfterChange(lockedCells);
   }
@@ -570,6 +573,49 @@ export class Board {
     }
   }
 
+  /** Every locked piece brings the metal already on the board one step closer to crumbling. */
+  _ageMetal() {
+    for (const row of this.grid) {
+      for (const cell of row) {
+        if (cell && cell.metal && cell.metalTurns > 0) cell.metalTurns--;
+      }
+    }
+  }
+
+  /** Starts clearing metal whose countdown ran out. Returns false when there is none. */
+  _crumbleMetal() {
+    const clearSet = new Set();
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = this.grid[r][c];
+        if (cell && cell.metal && cell.metalTurns === 0) clearSet.add(cellKey(r, c));
+      }
+    }
+    if (clearSet.size === 0) return false;
+
+    this.pendingClear = { clearSet, blastSet: new Set(), crumble: true };
+    this.clearTimer = CRUMBLE_FLASH_DURATION;
+    this.state = 'clearing';
+    this._emitSfx('crumble');
+    return true;
+  }
+
+  /**
+   * Nothing left to match or drop: crumble expired metal first (blocks above it
+   * fall and may form words as a chain), then close the turn and spawn a piece.
+   */
+  _finishTurn() {
+    if (this._crumbleMetal()) return;
+    this.cascadeChain = 0;
+    this._applyEndOfTurnPenalties();
+    if (this._hasBlockAboveDangerLine()) {
+      this._triggerGameOver();
+      return;
+    }
+    this.state = 'playing';
+    if (!this.activePiece) this._spawnPiece();
+  }
+
   _evaluateAfterChange(activeCells) {
     const result = evaluateBoard(
       this.grid,
@@ -581,16 +627,7 @@ export class Board {
     );
 
     if (result.matchedWords.length === 0) {
-      this.cascadeChain = 0;
-      this._applyEndOfTurnPenalties();
-      if (this._hasBlockAboveDangerLine()) {
-        this._triggerGameOver();
-        return;
-      }
-      this.state = 'playing';
-      if (!this.activePiece) {
-        this._spawnPiece();
-      }
+      this._finishTurn();
       return;
     }
 
@@ -675,6 +712,8 @@ export class Board {
       const [r, c] = key.split(',').map(Number);
       const cell = this.grid[r][c];
       if (!cell) continue;
+      // Metal already on the board keeps its own countdown
+      if (!cell.metal) cell.metalTurns = METAL_LASTS_PIECES;
       cell.metal = true;
       cell.colorId = 'METAL';
       this._spawnSparks((c + 0.5) * TILE, (r + 0.5) * TILE, '#e8f0ff', 3);
@@ -682,14 +721,7 @@ export class Board {
 
     if (result.clearSet.size === 0) {
       // Only metal, nothing to clear: no flash, the turn goes on right away
-      this.cascadeChain = 0;
-      this._applyEndOfTurnPenalties();
-      if (this._hasBlockAboveDangerLine()) {
-        this._triggerGameOver();
-        return;
-      }
-      this.state = 'playing';
-      if (!this.activePiece) this._spawnPiece();
+      this._finishTurn();
       return;
     }
 
@@ -707,7 +739,7 @@ export class Board {
       const cell = this.grid[r][c];
       const isBlast = res.blastSet.has(key);
       const isRock = cell && cell.type === 'garbage';
-      const sparkColor = isRock ? '#c2c2be' : (isBlast ? '#ff9933' : (cell ? '#ffffff' : '#ffe066'));
+      const sparkColor = isRock || res.crumble ? '#c2c2be' : (isBlast ? '#ff9933' : (cell ? '#ffffff' : '#ffe066'));
       const sparkCount = isBlast ? 7 : (isRock ? 6 : 4);
       this._spawnSparks((c + 0.5) * TILE, (r + 0.5) * TILE, sparkColor, sparkCount);
       this.grid[r][c] = null;
@@ -739,16 +771,7 @@ export class Board {
     }
 
     if (falling.length === 0) {
-      this.cascadeChain = 0;
-      this._applyEndOfTurnPenalties();
-      if (this._hasBlockAboveDangerLine()) {
-        this._triggerGameOver();
-        return;
-      }
-      this.state = 'playing';
-      if (!this.activePiece) {
-        this._spawnPiece();
-      }
+      this._finishTurn();
       return;
     }
 
