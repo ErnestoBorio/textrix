@@ -20,12 +20,6 @@ import { VERSION } from '../version.js';
 const LOGO_WORD = 'TEXTRIX';
 const DANGER_TAPE = `DANGER${DANGER_BAR}${DANGER_BAR}${DANGER_BAR}`;
 
-// How worn a metal block looks (0 = new .. 3 = the next piece breaks it)
-function metalWear(cell) {
-  if (!cell.metal || cell.metalTurns === undefined || cell.metalTurns > 4) return 0;
-  return cell.metalTurns >= 3 ? 1 : cell.metalTurns === 2 ? 2 : 3;
-}
-
 // Scarce menu-background Easter egg words (strictly <= 5 chars) that drift in
 // slightly misaligned so they look like funny coincidences
 const MENU_EASTER_WORDS = [
@@ -182,7 +176,6 @@ export class Renderer {
       ? board.gameOverClearSet
       : (board.pendingClear ? board.pendingClear.clearSet : null);
     const blastSet = isGameOverFlash ? null : (board.pendingClear ? board.pendingClear.blastSet : null);
-    const crumbling = !isGameOverFlash && board.pendingClear && board.pendingClear.crumble;
 
     // 1. Placed grid blocks (strict 11x11 grid, plus brief damped rattle if just locked on impact)
     for (let r = 0; r < ROWS; r++) {
@@ -192,18 +185,14 @@ export class Renderer {
         const key = `${r},${c}`;
         let colorId = cell.colorId;
         if (clearSet && clearSet.has(key) && flashPhase) {
-          colorId = crumbling ? 'GARBAGE' : (blastSet && blastSet.has(key) ? 'L' : 'FLASH');
+          colorId = blastSet && blastSet.has(key) ? 'L' : 'FLASH';
         }
         let sx = 0;
         if (cell.landShake > 0) {
           const st = (1 - cell.landShake) * 0.16;
           sx = Math.max(-1, Math.min(1, Math.round(Math.sin(st * 115) * cell.landShake)));
         }
-        const wear = metalWear(cell);
-        // About to crumble: a short rattle every so often
-        if (wear === 3 && !sx && this.time % 0.9 < 0.2) sx = Math.floor(this.time * 25) % 2 === 0 ? 1 : 0;
-        const variant = colorId === 'METAL' ? wear : (cell.stoneVariant ?? (r * 7 + c * 3));
-        const sprite = this.sprites.getBlockSprite(colorId, cell.letter, variant);
+        const sprite = this.sprites.getBlockSprite(colorId, cell.letter, cell.stoneVariant ?? (r * 7 + c * 3));
         ctx.drawImage(sprite, ox + c * TILE + sx, oy + r * TILE);
       }
     }
@@ -211,8 +200,7 @@ export class Renderer {
     // 2. Cascading falling blocks (smooth vertical drop)
     if (board.state === 'cascading') {
       for (const fb of board.fallingBlocks) {
-        const variant = fb.cell.metal ? metalWear(fb.cell) : (fb.cell.stoneVariant ?? fb.col);
-        const sprite = this.sprites.getBlockSprite(fb.cell.colorId, fb.cell.letter, variant);
+        const sprite = this.sprites.getBlockSprite(fb.cell.colorId, fb.cell.letter, fb.cell.stoneVariant ?? fb.col);
         ctx.drawImage(sprite, ox + fb.col * TILE, oy + Math.round(fb.y));
       }
     }

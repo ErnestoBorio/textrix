@@ -3,7 +3,7 @@ import { PIECE_TYPES } from '../data/palettes.js';
 import { FINISHER_BIAS_CHANCE, BIGRAM_PAIR_CHANCE } from '../config.js';
 import { commonWordsOf } from './dictionary.js';
 
-// How much more often the helper picks a finish of each length (3-letter words only turn to metal)
+// How much more often the helper picks a finish of each length
 const FINISHER_LEN_WEIGHT = { 3: 2, 4: 4, 5: 4 };
 
 const FINISHER_MAX_LEN = 5; // longest word the helper tries to complete

@@ -88,17 +88,6 @@ export const PIECE_PALETTES = {
     text: '#222324',
     textShadow: '#929290',
   },
-  // Polished steel: blocks of matched 3-letter words
-  METAL: {
-    id: 'METAL',
-    base: '#a9b6c8',
-    light: '#d4deec',
-    highlight: '#ffffff',
-    dark: '#6c7a8e',
-    shadow: '#363f4d',
-    text: '#1b2230',
-    textShadow: '#ffffff',
-  },
   WILDCARD: {
     id: 'WILDCARD',
     base: '#ffd000',

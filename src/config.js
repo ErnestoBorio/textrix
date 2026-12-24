@@ -63,15 +63,6 @@ export const WORD_LENGTH_MULT = {
   9: 240,
 };
 export const BONUS_WORD_MIN_LEN = 4;         // Shorter words get no multipliers
-// From this level on (1 = from the start), 3-letter words don't clear: their blocks turn to metal.
-// Metal blocks still take part in words; a 3-letter word through them stays
-// metal, and a 4+ letter word that uses any of them clears them and scores
-// x MULT_METAL. Blasts clear metal like any block. Metal that nobody uses
-// crumbles by itself after METAL_LASTS_PIECES more pieces, so every word clears.
-export const METAL_FROM_LEVEL = 1;
-export const MULT_METAL = 2;
-export const METAL_LASTS_PIECES = 8;
-export const CRUMBLE_FLASH_DURATION = 0.24;  // Shorter than a word's flash: nothing to read, keep the game moving
 
 // Letter helper: chance a new piece is dealt to finish an everyday 3-5 letter word on the board,
 // and chance one of the remaining pieces is a common 2-letter syllable.

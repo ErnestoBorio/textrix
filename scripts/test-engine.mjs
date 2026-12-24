@@ -12,9 +12,6 @@ import {
   SOFT_DROP_MAX_SPEED,
   MULT_SAME_COLOR,
   WORD_LENGTH_MULT,
-  METAL_FROM_LEVEL,
-  MULT_METAL,
-  METAL_LASTS_PIECES,
   NEXT_QUEUE_SIZE,
 } from '../src/config.js';
 import { LANGUAGES } from '../src/data/languages.js';
@@ -216,139 +213,14 @@ async function run() {
     // 3-letter word: letter points only, no color / chain / level multipliers
     g = emptyGrid();
     'CAT'.split('').forEach((ch, i) => { g[19][1 + i] = makeCell(ch, 'T'); });
-    res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, METAL_FROM_LEVEL - 1, 3);
+    res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, 9, 3);
     const short = res.matchedWords[0];
     assert.equal(short.word, 'CAT');
     assert.equal(short.finalScore, 3 + 1 + 1, '3-letter word scores letter points only');
     assert.equal(short.totalMult, 1);
     assert.deepEqual(short.badges, []);
-    assert.equal(res.clearSet.size, 3, 'Before the metal level, 3-letter words clear');
-    assert.equal(res.metalSet.size, 0);
   }
-  console.log('PASS: Same-color word bonus & flat 3-letter scoring');
-
-  // 4c. Metal: from METAL_FROM_LEVEL, 3-letter words stay as metal; metal only counts in 4+ words (x2)
-  {
-    let g = emptyGrid();
-    'CAT'.split('').forEach((ch, i) => { g[19][1 + i] = makeCell(ch, 'T'); });
-    let res = evaluateBoard(g, new Set(['19,3']), en.words, LANGUAGES.en, METAL_FROM_LEVEL, 1);
-    assert.equal(res.matchedWords[0].word, 'CAT');
-    assert.equal(res.matchedWords[0].finalScore, 5, 'Metal word still scores its letter points');
-    assert.ok(res.matchedWords[0].badges.includes('3 LETTERS'));
-    assert.equal(res.clearSet.size, 0, '3-letter word does not clear from the metal level on');
-    assert.deepEqual([...res.metalSet].sort(), ['19,1', '19,2', '19,3']);
-
-    // The board turns them to metal right away, with no clear flash
-    const mb = new Board(0, LANGUAGES.en, en.words);
-    mb.grid = g;
-    mb.activePiece = null;
-    mb.level = METAL_FROM_LEVEL;
-    mb.cascadeChain = 1;
-    mb._evaluateAfterChange(new Set(['19,3']));
-    assert.equal(mb.grid[19][1].metal, true, 'Metal at match time');
-    assert.equal(mb.grid[19][1].colorId, 'METAL');
-    assert.equal(mb.state, 'playing', 'No clear flash when nothing clears');
-    assert.ok(mb.activePiece, 'Next piece spawns right away');
-
-    // A metal block can be part of another 3-letter word; the new letters turn metal too
-    g = emptyGrid();
-    g[17][0] = makeCell('C', 'I');
-    g[18][0] = { ...makeCell('A', 'METAL'), metal: true };
-    g[19][0] = makeCell('T', 'O');
-    res = evaluateBoard(g, new Set(['17,0']), en.words, LANGUAGES.en, METAL_FROM_LEVEL, 1);
-    assert.equal(res.matchedWords[0].word, 'CAT', 'CAT through a metal A matches');
-    assert.equal(res.matchedWords[0].finalScore, 5, 'No metal bonus for 3-letter words');
-    assert.equal(res.clearSet.size, 0);
-    assert.ok(res.metalSet.has('17,0') && res.metalSet.has('19,0'));
-
-    // ...but a 4+ letter word through metal blocks clears them and scores x MULT_METAL
-    g = emptyGrid();
-    'CAT'.split('').forEach((ch, i) => { g[19][1 + i] = { ...makeCell(ch, 'METAL'), metal: true }; });
-    g[19][4] = makeCell('S', 'O');
-    res = evaluateBoard(g, new Set(['19,4']), en.words, LANGUAGES.en, METAL_FROM_LEVEL, 1);
-    const cats = res.matchedWords[0];
-    assert.equal(cats.word, 'CATS');
-    assert.ok(cats.badges.includes(`METAL x${MULT_METAL}`));
-    assert.equal(cats.sameColor, false, 'Metal is not a color');
-    assert.equal(cats.finalScore, cats.baseScore * MULT_METAL);
-    assert.ok(res.clearSet.has('19,1') && res.clearSet.has('19,4'), 'Metal blocks clear in a 4+ word');
-    assert.equal(res.metalSet.size, 0);
-  }
-  console.log('PASS: Metal 3-letter words');
-
-  // 4d. Metal crumbles by itself after METAL_LASTS_PIECES more pieces
-  {
-    const sfx = [];
-    const b = new Board(0, LANGUAGES.en, en.words, { onSfx: (name) => sfx.push(name) });
-    b.level = METAL_FROM_LEVEL;
-    const settle = () => { for (let t = 0; t < 200 && b.state !== 'playing'; t++) b.update(1 / 60); };
-    // Locks a piece of two letters that spell nothing, then takes it off the board
-    const lockDud = () => {
-      b.activePiece = {
-        type: 'I', x: 7, y: (ROWS - 2) * TILE, rotation: 0,
-        cells: [{ dx: 0, dy: 0, letter: 'V', colorId: 'I' }, { dx: 0, dy: 1, letter: 'V', colorId: 'I' }],
-      };
-      b._lockActivePiece();
-      const crumbling = Boolean(b.pendingClear && b.pendingClear.crumble);
-      settle();
-      b.grid[ROWS - 1][7] = null;
-      b.grid[ROWS - 2][7] = null;
-      return crumbling;
-    };
-    const metalCat = () => {
-      b.grid = emptyGrid();
-      'CAT'.split('').forEach((ch, i) => { b.grid[19][1 + i] = makeCell(ch, 'T'); });
-      b.cascadeChain = 1;
-      b._evaluateAfterChange(new Set(['19,3']));
-    };
-
-    metalCat();
-    assert.equal(b.grid[19][1].metalTurns, METAL_LASTS_PIECES, 'The piece that makes metal does not count');
-    b.grid[18][1] = makeCell('V', 'O');
-    const wordsBefore = b.wordsCount;
-    const scoreBefore = b.score;
-    for (let i = 1; i < METAL_LASTS_PIECES; i++) {
-      assert.equal(lockDud(), false, `Metal holds on piece ${i}`);
-      assert.equal(b.grid[19][1].metal, true);
-    }
-    assert.equal(sfx.includes('crumble'), false);
-    assert.equal(lockDud(), true, 'Metal crumbles on its last piece');
-    assert.equal(sfx.filter((s) => s === 'crumble').length, 1);
-    assert.equal(b.grid[19][1].letter, 'V', 'The block above drops into the gap');
-    assert.equal(b.grid[19][2], null);
-    assert.equal(b.grid[19][3], null);
-    assert.equal(b.state, 'playing');
-    assert.ok(b.activePiece, 'Play goes on after crumbling');
-    assert.equal(b.wordsCount, wordsBefore, 'Crumbling is not a word');
-    assert.equal(b.score, scoreBefore, 'Crumbling scores nothing');
-
-    // Blocks that fall into a word when metal crumbles score it as a chain
-    metalCat();
-    b.grid[19][0] = makeCell('F', 'I');
-    'IRE'.split('').forEach((ch, i) => { b.grid[18][1 + i] = makeCell(ch, 'O'); });
-    for (let i = 1; i <= METAL_LASTS_PIECES; i++) lockDud();
-    assert.equal(b.recentWords[0].word, 'FIRE', 'Falling blocks spell FIRE');
-    assert.equal(b.recentWords[0].mult, 2, 'It counts as chain x2');
-
-    // Reusing metal in another 3-letter word does not restart its countdown
-    metalCat();
-    lockDud();
-    b.grid[18][1] = makeCell('A', 'I');
-    b.grid[17][1] = makeCell('M', 'I');
-    b.cascadeChain = 1;
-    b._evaluateAfterChange(new Set(['17,1'])); // MAC, down through the metal C
-    assert.equal(b.recentWords[0].word, 'MAC');
-    assert.equal(b.grid[17][1].metalTurns, METAL_LASTS_PIECES);
-    assert.equal(b.grid[19][1].metalTurns, METAL_LASTS_PIECES - 1);
-
-    // Crumbling happens before the danger check, so it can save the player
-    metalCat();
-    for (let r = b.dangerRow - 1; r < 19; r++) b.grid[r][1] = makeCell('V', 'O');
-    b.grid[19][1].metalTurns = 1;
-    lockDud();
-    assert.notEqual(b.state, 'gameover', 'Crumbled just in time');
-  }
-  console.log('PASS: Metal crumbles after its countdown');
+  console.log('PASS: Same-color word bonus');
 
 
   // 5. Tie-break equal-length overlap by score
@@ -387,7 +259,6 @@ async function run() {
     board.grid[18][1] = makeCell('O', 'S');
     board.grid[18][2] = makeCell('G', 'S');
 
-    board.level = METAL_FROM_LEVEL - 1; // 3-letter words clear here (below the metal level)
     board.cascadeChain = 1;
     board._evaluateAfterChange(new Set(['19,0', '19,1', '19,2']));
     assert.equal(board.recentWords[0].word, 'CAT');
@@ -770,7 +641,6 @@ async function run() {
     // Landing a tile at dangerRow+3 that completes a word does NOT activate danger or fire siren during clear/cascade
     board.grid = emptyGrid();
     board.update(0.05); // reset dangerActive to false
-    board.level = METAL_FROM_LEVEL - 1; // CAT clears here (below the metal level)
     const sirensBeforeClear = dangerSfx.filter((s) => s === 'danger').length;
     const alertRow = board.dangerRow + DANGER_ALERT_ROWS;
     board.grid[alertRow + 1][2] = makeCell('A', 'I');
@@ -845,11 +715,10 @@ async function run() {
     board._lockActivePiece();
     assert.equal(board.state, 'playing', 'Landing on dangerRow itself does not trigger Game Over yet');
 
-    // Clutch save: placing a block on the row ABOVE dangerRow that forms a vertical word (CATS) clears it -> survives!
-    // (A 4-letter word, since 3-letter words turn to metal instead of clearing.)
+    // Clutch save: placing a block on the row ABOVE dangerRow that forms a vertical word (CAT) clears it -> survives!
     board.grid = emptyGrid();
     for (let r = curDanger; r < ROWS; r++) {
-      board.grid[r][3] = makeCell(['A', 'T', 'S'][r - curDanger] || 'Q', 'I');
+      board.grid[r][3] = makeCell(r === curDanger ? 'A' : r === curDanger + 1 ? 'T' : 'Q', 'I');
     }
     board.activePiece = {
       type: 'O', size: 1, rotation: 0, x: 3, y: (curDanger - 1) * TILE,
