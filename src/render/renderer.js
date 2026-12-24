@@ -511,9 +511,9 @@ export class Renderer {
       for (const [dy, edge] of [[0, doorH - 1], [h - doorH, h - doorH]]) {
         ctx.fillStyle = '#4a5878';
         ctx.fillRect(x, y + dy, w, doorH);
-        // Horizontal ribs
+        // Horizontal ribs, mirrored on the lower door so the seam looks centered
         ctx.fillStyle = '#36425e';
-        for (let ry = dy + 2; ry < dy + doorH; ry += 3) ctx.fillRect(x + 1, y + ry, w - 2, 1);
+        for (let i = 2; i < doorH; i += 3) ctx.fillRect(x + 1, y + (dy === 0 ? i : h - 1 - i), w - 2, 1);
         // Lit leading edge where the doors meet
         ctx.fillStyle = '#ffd000';
         ctx.fillRect(x, y + edge, w, 1);
