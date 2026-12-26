@@ -186,6 +186,8 @@ async function run() {
     assert.ok(res.matchedWords[0].badges.includes('BLAST!'), '4-letter word blasts');
     assert.equal(res.blastSet.has('18,2'), true, '4-letter word blasts orthogonal neighbor');
     assert.equal(res.blastSet.has('18,0'), true, '4-letter word blasts diagonal corner');
+    assert.equal(res.wordCellSet.size, 4, 'Only the word letters are marked to flash');
+    assert.equal([...res.blastSet].some((k) => res.wordCellSet.has(k)), false, 'Blasted neighbors do not flash');
   }
   console.log('PASS: Maximal word matching & 4+ letter blast');
 

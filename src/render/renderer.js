@@ -172,10 +172,10 @@ export class Renderer {
 
     const isGameOverFlash = board.state === 'gameover' && !board.gameOverCleared && board.gameOverClearSet;
     const flashPhase = (board.state === 'clearing' || isGameOverFlash) && Math.floor(this.time * 18) % 2 === 0;
-    const clearSet = isGameOverFlash
+    // Only the matched words' letters flash; blasted neighbors and broken rocks just burst when the clear lands
+    const flashSet = isGameOverFlash
       ? board.gameOverClearSet
-      : (board.pendingClear ? board.pendingClear.clearSet : null);
-    const blastSet = isGameOverFlash ? null : (board.pendingClear ? board.pendingClear.blastSet : null);
+      : (board.pendingClear ? board.pendingClear.wordCellSet : null);
 
     // 1. Placed grid blocks (strict 11x11 grid, plus brief damped rattle if just locked on impact)
     for (let r = 0; r < ROWS; r++) {
@@ -184,9 +184,7 @@ export class Renderer {
         if (!cell) continue;
         const key = `${r},${c}`;
         let colorId = cell.colorId;
-        if (clearSet && clearSet.has(key) && flashPhase) {
-          colorId = blastSet && blastSet.has(key) ? 'L' : 'FLASH';
-        }
+        if (flashPhase && flashSet && flashSet.has(key)) colorId = 'FLASH';
         let sx = 0;
         if (cell.landShake > 0) {
           const st = (1 - cell.landShake) * 0.16;

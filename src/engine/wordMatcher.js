@@ -296,6 +296,7 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
     matchedWords,
     totalWordScore,
     clearSet,
+    wordCellSet,
     blastSet,
     brokenRockSet,
     hasCrossword,
