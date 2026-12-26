@@ -30,6 +30,7 @@ import {
   WILDCARD_COOLDOWN_PIECES,
   WORDS_PER_LEVEL,
   HINT_AFTER_PIECES,
+  HINT_MIN_WORD_LEN,
   MIN_WORD_LEN,
   MAX_WORD_LEN,
 } from '../config.js';
@@ -87,8 +88,8 @@ export class Board {
     this.lettersFallen = 0;
     this.piecesSpawned = 0;
     this.piecesSinceWildcard = 0;
-    this.piecesWithoutWord = 0; // pieces locked since the last word
-    this.hint = null; // { word, cells, age } while the player is stuck, see findWordHint
+    this.piecesWithoutLongWord = 0; // pieces locked since the last word of HINT_MIN_WORD_LEN+ letters
+    this.hint = null; // { word, cells, age } while the player goes without a long word, see findWordHint
     this.maxChain = 0;
     this.longestWord = '';
     this.bestWordScore = 0;
@@ -366,7 +367,7 @@ export class Board {
     }
 
     // The grid can't change while this piece falls, so one search per piece is enough
-    if (this.piecesWithoutWord >= HINT_AFTER_PIECES) {
+    if (this.piecesWithoutLongWord >= HINT_AFTER_PIECES) {
       const found = findWordHint(this.grid, next.cells, this.dictSet, this.langPack, this.level, this.dangerRow);
       this.hint = found ? { ...found, age: 0 } : null;
     }
@@ -546,7 +547,7 @@ export class Board {
     }
 
     this.lettersFallen += p.cells.length;
-    this.piecesWithoutWord++;
+    this.piecesWithoutLongWord++;
     this.hint = null;
 
     this.activePiece = null;
@@ -609,7 +610,7 @@ export class Board {
 
     this.score += result.totalWordScore;
     this.wordsCount += result.matchedWords.length;
-    this.piecesWithoutWord = 0;
+    if (result.matchedWords.some((w) => w.length >= HINT_MIN_WORD_LEN)) this.piecesWithoutLongWord = 0;
     if (this.cascadeChain > this.maxChain) this.maxChain = this.cascadeChain;
 
     let leveledUp = false;

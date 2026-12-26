@@ -875,9 +875,9 @@ async function run() {
   }
   console.log('PASS: Q pieces come as QU');
 
-  // 20. Word hint: only when stuck, prefers everyday words, and never lies
+  // 20. Word hint: only 4+ letter words, after a while without one; prefers everyday words, and never lies
   {
-    const { HINT_AFTER_PIECES, TILE: T, ROWS: R } = await import('../src/config.js');
+    const { HINT_AFTER_PIECES, HINT_MIN_WORD_LEN, TILE: T, ROWS: R } = await import('../src/config.js');
     const { findWordHint } = await import('../src/engine/hint.js');
     const { commonWordsOf } = await import('../src/engine/dictionary.js');
     assert.ok(commonWordsOf(en.words).has('CAT') && commonWordsOf(es.words).has('CASA'), 'Everyday words loaded');
@@ -889,10 +889,12 @@ async function run() {
     const g = emptyGrid();
     g[19][2] = makeCell('C', 'I');
     g[19][3] = makeCell('A', 'O');
-    const hint = findWordHint(g, [cell('T'), cell('X')], en.words, LANGUAGES.en, 1, 1);
-    assert.equal(hint.word, 'CAT');
-    assert.deepEqual(hint.cells.map((c) => c.empty), [false, false, true], 'Only the T is missing');
-    assert.equal(findWordHint(g, [cell('T'), cell('X')], en.words, LANGUAGES.en, 1, R), null, 'Nothing above the danger line');
+    assert.equal(findWordHint(g, [cell('T'), cell('X')], en.words, LANGUAGES.en, 1, 1), null, 'CAT is too short to hint');
+    g[19][4] = makeCell('K', 'T');
+    const hint = findWordHint(g, [cell('E'), cell('X')], en.words, LANGUAGES.en, 1, 1);
+    assert.equal(hint.word, 'CAKE');
+    assert.deepEqual(hint.cells.map((c) => c.empty), [false, false, false, true], 'Only the E is missing');
+    assert.equal(findWordHint(g, [cell('E'), cell('X')], en.words, LANGUAGES.en, 1, R), null, 'Nothing above the danger line');
 
     // Play real games: whenever the hint needs both blocks, put them there and the word must match
     const ROTS = [[[0, 0], [0, 1]], [[1, 1], [0, 1]], [[0, 1], [0, 0]], [[0, 1], [1, 1]]];
@@ -903,7 +905,9 @@ async function run() {
       let matched = [];
       const b = new Board(0, LANGUAGES[lang], dict, { onMatch: (_i, m) => matched.push(...m.words.map((w) => w.word)) });
       for (let n = 0; n < 150 && b.state === 'playing'; n++) {
-        if (b.piecesWithoutWord < HINT_AFTER_PIECES) assert.equal(b.hint, null, 'No hint before the player is stuck');
+        if (b.piecesWithoutLongWord < HINT_AFTER_PIECES) assert.equal(b.hint, null, 'No hint soon after a long word');
+        if (b.hint) assert.ok(b.hint.word.length >= HINT_MIN_WORD_LEN, 'Short words are never hinted');
+        const before = b.piecesWithoutLongWord;
         const p = b.activePiece;
         const target = b.hint ? b.hint.cells.filter((c) => c.empty) : [];
         const word = b.hint && b.hint.word;
@@ -925,6 +929,8 @@ async function run() {
         matched = [];
         b._lockActivePiece();
         for (let k = 0; k < 3000 && b.state !== 'playing' && b.state !== 'gameover'; k++) b.update(1 / 30);
+        const long = matched.some((w) => w.length >= HINT_MIN_WORD_LEN);
+        assert.equal(b.piecesWithoutLongWord, long ? 0 : before + 1, 'Only long words reset the hint countdown');
         if (follow) {
           followed++;
           assert.ok(matched.includes(word), `Hinted ${word} matched (got ${matched.join(' ') || 'nothing'})`);
@@ -933,7 +939,7 @@ async function run() {
     }
     assert.ok(followed > 20, `Followed enough hints (${followed})`);
   }
-  console.log('PASS: Word hint when stuck (after a drought, everyday words first, always a real match)');
+  console.log('PASS: Word hint (4+ letters, after 5 pieces without one, everyday words first, always a real match)');
 
   console.log('\nALL ENGINE TESTS PASSED!');
 }

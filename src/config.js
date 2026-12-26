@@ -68,9 +68,11 @@ export const BONUS_WORD_MIN_LEN = 4;         // Shorter words get no multipliers
 // and chance one of the remaining pieces is a common 2-letter syllable.
 export const FINISHER_BIAS_CHANCE = 0.45;
 export const BIGRAM_PAIR_CHANCE = 0.38;
-// Word hint: after this many pieces in a row without a word, outline a spot where the
-// current piece makes one (HINT_DELAY seconds after it appears). Infinity turns hints off.
-export const HINT_AFTER_PIECES = 2;
+// Word hint: after this many pieces in a row without a word of HINT_MIN_WORD_LEN+ letters,
+// outline a spot where the current piece makes one (HINT_DELAY seconds after it appears).
+// Shorter words are easy to spot, so they are never hinted. Infinity turns hints off.
+export const HINT_AFTER_PIECES = 5;
+export const HINT_MIN_WORD_LEN = 4;
 export const HINT_DELAY = 1.2;
 export const WILDCARD_MIN_WORD_LEN = 4;      // Wildcards (*) only match in words this long or longer
 export const MULT_SAME_COLOR = 2;           // Every letter of the word is the same block color
