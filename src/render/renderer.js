@@ -242,7 +242,7 @@ export class Renderer {
     }
   }
 
-  // Pulsing outline around the hinted word: solid on its letters, dotted where the piece goes
+  // Pulsing dotted outline around the hinted word: white on its letters, yellow where the piece goes
   _drawHint(hint, ox, oy) {
     const ctx = this.ctx;
     ctx.save();
@@ -251,7 +251,7 @@ export class Renderer {
       ctx.fillStyle = empty ? '#ffe066' : '#ffffff'; // yellow would vanish on a yellow block
       const x = ox + c * TILE;
       const y = oy + r * TILE;
-      for (let i = 0; i < TILE; i += empty ? 2 : 1) {
+      for (let i = 0; i < TILE; i += 2) {
         ctx.fillRect(x + i, y, 1, 1);
         ctx.fillRect(x + i, y + TILE - 1, 1, 1);
         ctx.fillRect(x, y + i, 1, 1);
