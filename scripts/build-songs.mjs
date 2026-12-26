@@ -136,6 +136,29 @@ const MIDI_SONGS = [
     percChannels: [9],
     percLayered: true,
   },
+  {
+    id: 'te-terere-te',
+    title: 'TE TERERE TE',
+    file: 'gusttavo_lima-balada.mid',
+    stepsPerBeat: 4,
+    loopsBeforeRotate: 1,
+    // "Tchê tcherere tchê tchê" hook (84..116) + verse (116..148) + "Gata, me liga..." chorus (148..180),
+    // which leads straight back into the hook = 96 beats (45s @ 128 BPM)
+    segments: [[84, 180]],
+    melodyRanges: [
+      { startBeat: 84, endBeat: 148, channels: [3], transpose: -12 },
+      // Chorus vocal is sung slightly behind the beat -> pull it back so it snaps to the right 16ths
+      { startBeat: 148, endBeat: 180, channels: [3], transpose: -12, nudgeBeats: -0.0375 },
+    ],
+    includeMelodyHarmonyInChords: false,
+    chordChannels: [2], // Strummed guitar (A3..G4)
+    chordTranspose: 0,
+    bassChannels: [1],
+    bassTranspose: 12, // Lift F#1..A2 into warm triangle F#2..A3
+    percChannels: [9],
+    percLayered: true,
+    percMinSnareVel: 100, // Keep the accented snare groove, skip the quiet ghost notes in between
+  },
 ];
 
 function parseMidi(buffer) {
@@ -311,7 +334,7 @@ function collectMelodyRangeNotes(allNotes, ranges, baseOffset = 0, minDurBeats =
       if (n.startBeat < range.startBeat - 0.05 || n.startBeat >= range.endBeat - 0.05) continue;
       out.push({
         track: n.track,
-        beat: Math.max(0, n.startBeat - baseOffset),
+        beat: Math.max(0, n.startBeat - baseOffset + (range.nudgeBeats || 0)),
         midi: n.midi + transpose,
         durBeats: Math.min(n.durBeats, range.endBeat - Math.max(range.startBeat, n.startBeat)),
         vel: n.vel,
@@ -349,12 +372,12 @@ function classifyPercNote(n, spec) {
     }
     return 'b';
   }
-  // Rimshot / tamborim / electric snare / toms -> woody 'r'
-  if (midi === 37 || midi === 40 || midi === 45 || midi === 47 || midi === 48 || midi === 50) {
+  // Rimshot / tamborim / toms -> woody 'r'
+  if (midi === 37 || midi === 45 || midi === 47 || midi === 48 || midi === 50) {
     return 'r';
   }
-  // Acoustic snare (38): optionally gate by velocity so quiet brushed ghost notes don't drown the clave
-  if (midi === 38) {
+  // Acoustic (38) & electric (40) snare: optionally gate by velocity so quiet brushed ghost notes don't drown the clave
+  if (midi === 38 || midi === 40) {
     if (spec.percMinSnareVel && n.vel < spec.percMinSnareVel) return null;
     return 'r';
   }

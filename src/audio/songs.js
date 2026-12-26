@@ -401,6 +401,11 @@ function buildTicTicTac() {
   return unpackGeneratedSong(GENERATED_SONGS['tic-tic-tac']);
 }
 
+// --- Song 8: Te Terere Te (Balada, Gusttavo Lima — imported directly from assets/gusttavo_lima-balada.mid) ---
+function buildTeTerereTe() {
+  return unpackGeneratedSong(GENERATED_SONGS['te-terere-te']);
+}
+
 // Musical tonic cadence ("button" note + chord + bass root) played on the final downbeat
 // right before rotating to the next track so no song ends abruptly on a turnaround.
 const SONG_ENDINGS = {
@@ -411,6 +416,7 @@ const SONG_ENDINGS = {
   'samba-de-janeiro':  { note: 'A4', chord: ['E3', 'A3', 'C4'],       bass: 'A2' },
   'xibom-bombom':      { note: 'A4', chord: ['Cs4', 'E4', 'A4'],      bass: 'A2' },
   'tic-tic-tac':       { note: 'A4', chord: ['C4', 'E4', 'A4'],       bass: 'A2' },
+  'te-terere-te':      { note: 'B3', chord: ['B3', 'D4', 'Fs4'],      bass: 'B2' },
 };
 
 export const SONGS = [
@@ -421,6 +427,7 @@ export const SONGS = [
   buildSambaDeJaneiro(),
   buildXibomBombom(),
   buildTicTicTac(),
+  buildTeTerereTe(),
 ].map((song) => ({
   ...song,
   ending: SONG_ENDINGS[song.id] || null,
