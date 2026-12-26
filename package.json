@@ -1,6 +1,6 @@
 {
   "name": "textrix",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Textrix \u2014 Retro pixel-art Tetris + Scrabble word puzzle game bundled into a single HTML file.",
   "type": "module",
   "scripts": {

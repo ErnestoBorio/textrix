@@ -19,7 +19,7 @@ export class Display {
     this.ctx = screen.getContext('2d', { alpha: false });
     this.mid = document.createElement('canvas');
     this.midCtx = this.mid.getContext('2d', { alpha: false });
-    this.reserveLeft = 0; // CSS px kept free on the left (debug panel)
+    this.reserveSides = 0; // CSS px kept free on each side (debug panel), so the frame stays centered
     this.view = { x: 0, y: 0, w: 1, h: 1 }; // where the frame lands, in CSS px
     this.dpr = 1;
   }
@@ -44,8 +44,9 @@ export class Display {
   present() {
     const fw = this.frame.width;
     const fh = this.frame.height;
-    const areaX = this.reserveLeft;
-    const areaW = Math.max(1, this.cssW - areaX);
+    // In narrow windows the frame keeps at least half the width, even if it goes under the panel
+    const areaX = Math.min(this.reserveSides, this.cssW / 4);
+    const areaW = Math.max(1, this.cssW - areaX * 2);
     const scale = Math.min(areaW / fw, this.cssH / fh);
     const vw = fw * scale;
     const vh = fh * scale;

@@ -159,7 +159,7 @@ class TextrixApp {
 
   _resizeCanvas() {
 // #if DEBUG
-    this.display.reserveLeft = this.debugPanel ? this.debugPanel.getReservedWidth() : 0;
+    this.display.reserveSides = this.debugPanel ? this.debugPanel.getReservedWidth() : 0;
 // #endif
     this.display.resize();
   }
