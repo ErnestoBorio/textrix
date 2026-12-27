@@ -13,7 +13,7 @@ import {
   HINT_DELAY,
 } from '../config.js';
 import { PIECE_TYPES } from '../data/palettes.js';
-import { LANGUAGES, LANGUAGE_ORDER, ENABLED_LANGUAGES } from '../data/languages.js';
+import { LANGUAGES, ENABLED_LANGUAGES } from '../data/languages.js';
 import { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText, drawMicroText, drawLanguageFlag } from './sprites.js';
 import { VERSION } from '../version.js';
 
@@ -748,11 +748,10 @@ export class Renderer {
         index: 1,
         id: 'lang',
         current: menuState.lang,
-        options: LANGUAGE_ORDER.map((code) => ({
+        options: ENABLED_LANGUAGES.map((code) => ({
           label: LANGUAGES[code].shortName,
           value: code,
           flag: code,
-          disabled: !ENABLED_LANGUAGES.includes(code),
         })),
       },
       {
@@ -808,11 +807,6 @@ export class Renderer {
           border = '#27355c';
           textCol = '#8ca0cc';
         }
-        if (opt.disabled) {
-          fill = '#0a0e1a';
-          border = '#151c30';
-          textCol = '#2e3850';
-        }
 
         ctx.fillStyle = fill;
         ctx.fillRect(px, py, pillW, ph);
@@ -823,12 +817,14 @@ export class Renderer {
         ctx.fillRect(px + pillW - 1, py, 1, ph);
 
         if (opt.flag) {
-          const flagAlpha = opt.disabled ? 0.2 : (isSelected ? 1 : (focused ? 0.85 : 0.62));
-          drawLanguageFlag(ctx, opt.flag, px + 7, py + 5, flagAlpha);
+          const flagAlpha = isSelected ? 1 : (focused ? 0.85 : 0.62);
+          // Flag (11px), 3px gap and label, centered together
+          const flagX = px + Math.floor((pillW - 14 - opt.label.length * 8) / 2);
+          drawLanguageFlag(ctx, opt.flag, flagX, py + 5, flagAlpha);
           drawText(
             ctx,
             opt.label,
-            px + 21,
+            flagX + 14,
             py + 5,
             textCol,
             'left',

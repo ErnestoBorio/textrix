@@ -432,7 +432,7 @@ export class SpriteBank {
   }
 }
 
-// Crisp 11x7 pixel-art flags for the 4 language buttons (British, Spain, Brazil, France)
+// Crisp 11x7 pixel-art flags for the language buttons (British, Spain, Brazil, France)
 const FLAG_PIXEL_ART = {
   en: {
     palette: { B: '#012169', W: '#ffffff', R: '#c8102e' },
