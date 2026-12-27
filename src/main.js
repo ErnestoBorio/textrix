@@ -180,6 +180,7 @@ class TextrixApp {
 
   // Touch or keyboard: decides the on-screen prompts and buttons. Both always work.
   setTouchMode(on) {
+    if (this.renderer.touch !== on) this._setHover(null);
     this.renderer.touch = on;
   }
 
@@ -630,6 +631,8 @@ class TextrixApp {
   _areaUnderMouse(e) {
     const { x, y } = this.display.toFrame(e.clientX, e.clientY);
     const area = this.renderer.hitAt(x, y);
+    // With keyboard prompts on screen the mouse only opens the link
+    if (!this.renderer.touch) return area?.id === 'url' ? area : null;
     return area && area.id !== 'box' ? area : null;
   }
 
