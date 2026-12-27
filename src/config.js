@@ -21,6 +21,14 @@ export const CANVAS_1P_W = 320;
 export const CANVAS_1P_H = 240;
 export const CANVAS_2P_W = 388;
 export const CANVAS_2P_H = 240;
+// Upright (portrait) layouts: fixed width, height follows the screen within these limits
+export const PORTRAIT_W = 160;
+export const PORTRAIT_MIN_H = 266;
+export const PORTRAIT_MAX_H = 352;
+export const PORTRAIT_MENU_W = 236;
+export const PORTRAIT_MENU_MIN_H = 320;
+export const PORTRAIT_MENU_MAX_H = 520;
+export const MIN_2P_SCALE = 1.5;            // 2P is offered in portrait only if the frame gets at least this many CSS px per pixel
 
 // Physics & input timing (seconds / logical pixels per second)
 export const BASE_FALL_SPEED = 15;          // Level 1 steady fall speed (px/s)

@@ -41,12 +41,17 @@ export class Display {
     }
   }
 
+  /** Part of the page the frame may use, in CSS px. */
+  area() {
+    // In narrow windows the frame keeps at least half the width, even if it goes under the panel
+    const x = Math.min(this.reserveSides, this.cssW / 4);
+    return { x, w: Math.max(1, this.cssW - x * 2), h: this.cssH };
+  }
+
   present() {
     const fw = this.frame.width;
     const fh = this.frame.height;
-    // In narrow windows the frame keeps at least half the width, even if it goes under the panel
-    const areaX = Math.min(this.reserveSides, this.cssW / 4);
-    const areaW = Math.max(1, this.cssW - areaX * 2);
+    const { x: areaX, w: areaW } = this.area();
     const scale = Math.min(areaW / fw, this.cssH / fh);
     const vw = fw * scale;
     const vh = fh * scale;

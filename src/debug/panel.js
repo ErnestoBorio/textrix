@@ -26,7 +26,8 @@ export class DebugPanel {
 
   getReservedWidth() {
     if (!this.root) return 0;
-    return (this.root.offsetWidth || 184) + 20;
+    const w = this.root.offsetWidth; // 0 while hidden on phones
+    return w ? w + 20 : 0;
   }
 
   update(app) {

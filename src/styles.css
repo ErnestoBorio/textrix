@@ -45,6 +45,11 @@ body {
   display: block;
   background: #000000;
   outline: none;
+  touch-action: none; /* swipes control the game, not the page */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #game-canvas:focus-visible {
@@ -140,5 +145,12 @@ body {
   color: var(--accent);
   font-weight: 700;
   text-align: right;
+}
+
+/* No room beside the game on phones */
+@media (max-width: 599px), (max-height: 449px) {
+  .debug-panel {
+    display: none;
+  }
 }
 /* #endif */

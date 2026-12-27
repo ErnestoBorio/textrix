@@ -9,6 +9,12 @@ import {
   CANVAS_1P_H,
   CANVAS_2P_W,
   CANVAS_2P_H,
+  PORTRAIT_W,
+  PORTRAIT_MIN_H,
+  PORTRAIT_MAX_H,
+  PORTRAIT_MENU_W,
+  PORTRAIT_MENU_MIN_H,
+  PORTRAIT_MENU_MAX_H,
   NEXT_QUEUE_SIZE,
   HINT_DELAY,
 } from '../config.js';
@@ -18,6 +24,7 @@ import { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText, drawMicroText, drawLang
 import { VERSION } from '../version.js';
 
 const LOGO_WORD = 'TEXTRIX';
+const MENU_URL = 'https://drean64.itch.io';
 const DANGER_TAPE = `DANGER${DANGER_BAR}${DANGER_BAR}${DANGER_BAR}`;
 
 // Scarce menu-background Easter egg words (strictly <= 5 chars) that drift in
@@ -43,6 +50,13 @@ export class Renderer {
     this.sprites = new SpriteBank();
     this.time = 0;
 
+    // Set by the app: free screen area in CSS px, and whether the player is using touch
+    this.viewport = { w: CANVAS_1P_W, h: CANVAS_1P_H };
+    this.touch = false;
+    // Tappable/clickable areas of the last drawn frame, in frame px: { id, x, y, w, h, ... }
+    this.hitAreas = [];
+    this.menuSize = { w: CANVAS_1P_W, h: CANVAS_1P_H };
+
     // Animated decorative blocks for title screen (placed in non-overlapping columns initially)
     this.menuFloaters = Array.from({ length: 14 }, (_, i) => ({
       x: 8 + i * 22 + Math.floor(Math.random() * 6),
@@ -59,7 +73,6 @@ export class Renderer {
 
     // Cached random full-board decoy letters shown while paused (prevents peeking/studying)
     this.pauseDecoys = new Map();
-    this.menuUrlRect = { x: 70, y: 215, w: 180, h: 13, url: 'https://drean64.itch.io' };
     this.menuUrlHover = false;
   }
 
@@ -76,6 +89,35 @@ export class Renderer {
       this.pauseDecoys.set(key, grid);
     }
     return grid;
+  }
+
+  /** Upright windows get the portrait layouts (menu and 1P). */
+  isPortrait() {
+    return this.viewport.h > this.viewport.w;
+  }
+
+  // Portrait frames have a fixed width; the height follows the screen's shape within limits
+  _portraitHeight(w, minH, maxH) {
+    return Math.max(minH, Math.min(maxH, Math.floor(w * this.viewport.h / this.viewport.w)));
+  }
+
+  _addHit(id, x, y, w, h, extra = null) {
+    this.hitAreas.push({ id, x, y, w, h, ...extra });
+  }
+
+  /** Topmost hit area at a frame position, or null. */
+  hitAt(x, y) {
+    for (let i = this.hitAreas.length - 1; i >= 0; i--) {
+      const a = this.hitAreas[i];
+      if (x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h) return a;
+    }
+    return null;
+  }
+
+  _drawButton(id, label, x, y, w, h, color = '#d2dcf5') {
+    this._drawPanel(x, y, w, h, '#4a70a8', '#1b2a4a');
+    drawText(this.ctx, label, x + w / 2, y + Math.floor((h - 8) / 2), color, 'center', '#000000');
+    this._addHit(id, x, y, w, h);
   }
 
   setLogicalSize(w, h) {
@@ -229,6 +271,14 @@ export class Renderer {
         this._drawGridLines(cx, [
           { ...endLines[0], y: oy + 100 },
           { ...endLines[1], y: oy + 112 },
+        ]);
+      } else if (this.touch) {
+        this._drawGridLines(cx, [
+          { text: 'GAME OVER', color: '#ff5c6c', y: oy + 78 },
+          { text: 'TAP', color: '#a8ff78', y: oy + 102 },
+          { text: 'TO RETRY', color: '#ffffff', y: oy + 112 },
+          { text: 'SWIPE UP', color: '#5ce1f6', y: oy + 130 },
+          { text: 'FOR MENU', color: '#ffffff', y: oy + 140 },
         ]);
       } else {
         this._drawGridLines(cx, [
@@ -600,7 +650,7 @@ export class Renderer {
 
     const avgStep = 14;
     const totalApproxW = letters.length * avgStep;
-    const maxStartX = Math.max(14, CANVAS_1P_W - totalApproxW - 14);
+    const maxStartX = Math.max(14, this.menuSize.w - totalApproxW - 14);
     const baseVy = 12 + Math.random() * 4;
 
     // Try a few horizontal start positions to avoid spawning on top of existing blocks
@@ -639,9 +689,28 @@ export class Renderer {
 
   renderMenu(dt, menuState) {
     this.time += dt;
-    this.setLogicalSize(CANVAS_1P_W, CANVAS_1P_H);
+    this.hitAreas = [];
+    const portrait = this.isPortrait();
+    const W = portrait ? PORTRAIT_MENU_W : CANVAS_1P_W;
+    const H = portrait ? this._portraitHeight(W, PORTRAIT_MENU_MIN_H, PORTRAIT_MENU_MAX_H) : CANVAS_1P_H;
+    if (W !== this.menuSize.w || H !== this.menuSize.h) {
+      // Screen turned or resized: spread the background blocks over the new frame
+      for (const b of [...this.menuFloaters, ...this.menuEasterBlocks]) {
+        b.x = Math.min(W - TILE - 2, b.x * W / this.menuSize.w);
+        b.y = b.y * H / this.menuSize.h;
+      }
+      this.menuSize = { w: W, h: H };
+    }
+    this.setLogicalSize(W, H);
     const ctx = this.ctx;
-    this._drawTiledBackground(CANVAS_1P_W, CANVAS_1P_H);
+    this._drawTiledBackground(W, H);
+
+    // Vertical positions; in portrait the spare height goes around the content
+    const top = portrait ? Math.floor((H - PORTRAIT_MENU_MIN_H) * 0.4) : 0;
+    const logoY = portrait ? top + 24 : 15;
+    const boxY = portrait ? top + 72 : 56;
+    const rowH = portrait ? 34 : 24;
+    const pillH = portrait ? 26 : 17;
 
     // Scarce Easter-egg word spawner
     if (this.menuEasterBlocks.length === 0) {
@@ -655,11 +724,11 @@ export class Renderer {
     // Advance ambient blocks & Easter-egg word blocks
     for (const f of this.menuFloaters) {
       f.y += f.vy * dt;
-      if (f.y > CANVAS_1P_H + 4) {
-        let newX = 8 + Math.floor(Math.random() * (CANVAS_1P_W - TILE - 16));
+      if (f.y > H + 4) {
+        let newX = 8 + Math.floor(Math.random() * (W - TILE - 16));
         const newY = -TILE - 2;
         for (let attempt = 0; attempt < 20; attempt++) {
-          const candX = 8 + Math.floor(Math.random() * (CANVAS_1P_W - TILE - 16));
+          const candX = 8 + Math.floor(Math.random() * (W - TILE - 16));
           if (!this._hasMenuOverlap(candX, newY, f)) {
             newX = candX;
             break;
@@ -676,7 +745,7 @@ export class Renderer {
     for (let i = this.menuEasterBlocks.length - 1; i >= 0; i--) {
       const eb = this.menuEasterBlocks[i];
       eb.y += eb.vy * dt;
-      if (eb.y > CANVAS_1P_H + 4) {
+      if (eb.y > H + 4) {
         this.menuEasterBlocks.splice(i, 1);
       }
     }
@@ -711,13 +780,13 @@ export class Renderer {
     const tileGap = 4;
     const tileStep = tileSz + tileGap;
     const logoTotalW = tileCount * tileStep - tileGap;
-    const logoStartX = Math.floor((CANVAS_1P_W - logoTotalW) / 2);
+    const logoStartX = Math.floor((W - logoTotalW) / 2);
     const strip = this.sprites.titleStrip;
     const stripReady = strip && strip.complete && strip.naturalWidth > 0;
     for (let i = 0; i < tileCount; i++) {
       const bob = Math.round(Math.sin(this.time * 6.2 - i * 0.75) * 3);
       const lx = logoStartX + i * tileStep;
-      const ly = 15 + bob;
+      const ly = logoY + bob;
       // Pixel-rounded drop shadow matching the tile silhouette
       ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
       ctx.fillRect(lx + 4, ly + 2, tileSz - 4, tileSz);
@@ -731,10 +800,7 @@ export class Renderer {
       }
     }
 
-    // Menu box: 3 option lines (x=36..284, y=56..137)
-    this._drawPanel(36, 56, 248, 81, '#3b4e82', 'rgba(10, 14, 26, 0.92)');
-
-    const optionRows = [
+    const allRows = [
       {
         index: 0,
         id: 'mode',
@@ -765,20 +831,33 @@ export class Renderer {
       },
     ];
 
-    const optAreaX = 56;
-    const optAreaW = 212;
-    const optGap = 12;
+    // Two boards don't fit on an upright phone, so the players row is left out there
+    const optionRows = allRows.filter((row) => row.id !== 'mode' || menuState.offer2P);
+
+    // Menu box, one line per option row
+    const boxX = portrait ? 8 : 36;
+    const boxW = W - boxX * 2;
+    const boxH = 16 + (optionRows.length - 1) * rowH + pillH;
+    this._drawPanel(boxX, boxY, boxW, boxH, '#3b4e82', 'rgba(10, 14, 26, 0.92)');
+    this._addHit('box', boxX, boxY, boxW, boxH); // taps between options do nothing
+
+    const showCursor = !this.touch; // the arrow only makes sense with a keyboard
+    const roomy = showCursor && !portrait;
+    const optAreaX = boxX + (roomy ? 20 : (showCursor ? 18 : 8));
+    const optAreaW = boxW - (optAreaX - boxX) - (roomy ? 16 : 8);
+    const optGap = roomy ? 12 : 8;
 
     for (let r = 0; r < optionRows.length; r++) {
       const row = optionRows[r];
-      const py = 64 + r * 24;
-      const ph = 17;
-      const focused = menuState.cursor === r;
+      const py = boxY + 8 + r * rowH;
+      const ph = pillH;
+      const textY = py + Math.floor((ph - 7) / 2);
+      const focused = showCursor && menuState.cursor === row.index;
 
       if (focused) {
         ctx.fillStyle = 'rgba(30, 44, 82, 0.65)';
-        ctx.fillRect(40, py - 2, 240, ph + 4);
-        drawText(ctx, '→', 43, py + 5, '#5ce1f6', 'left', '#000000');
+        ctx.fillRect(boxX + 4, py - 2, boxW - 8, ph + 4);
+        drawText(ctx, '→', boxX + 7, textY, '#5ce1f6', 'left', '#000000');
       }
 
       const count = row.options.length;
@@ -815,17 +894,20 @@ export class Renderer {
         ctx.fillRect(px, py + ph - 1, pillW, 1);
         ctx.fillRect(px, py, 1, ph);
         ctx.fillRect(px + pillW - 1, py, 1, ph);
+        // Reaches halfway to the next row, so options are easy to hit with a finger
+        const reach = Math.floor((rowH - ph) / 2);
+        this._addHit('option', px, py - reach, pillW, ph + reach * 2, { row: row.index, value: opt.value });
 
         if (opt.flag) {
           const flagAlpha = isSelected ? 1 : (focused ? 0.85 : 0.62);
           // Flag (11px), 3px gap and label, centered together
           const flagX = px + Math.floor((pillW - 14 - opt.label.length * 8) / 2);
-          drawLanguageFlag(ctx, opt.flag, flagX, py + 5, flagAlpha);
+          drawLanguageFlag(ctx, opt.flag, flagX, textY, flagAlpha);
           drawText(
             ctx,
             opt.label,
             flagX + 14,
-            py + 5,
+            textY,
             textCol,
             'left',
             isSelected ? '#000000' : null
@@ -835,7 +917,7 @@ export class Renderer {
             ctx,
             opt.label,
             px + Math.floor(pillW / 2),
-            py + 5,
+            textY,
             textCol,
             'center',
             isSelected ? '#000000' : null
@@ -845,27 +927,39 @@ export class Renderer {
     }
 
     // Subtle start prompt below the menu frame
+    const startY = portrait ? boxY + boxH + 24 : 178;
     const blink = Math.floor(this.time * 2.4) % 2 === 0;
-    const startLabel = menuState.loading ? 'LOADING DICT...' : 'PRESS ENTER TO START';
+    const startLabel = menuState.loading ? 'LOADING DICT...' : (this.touch ? 'TAP TO START' : 'PRESS ENTER TO START');
     drawText(
       ctx,
       startLabel,
-      CANVAS_1P_W / 2,
-      178,
+      W / 2,
+      startY,
       menuState.loading ? '#ffe066' : (blink ? '#a8ff78' : '#5f9c60'),
       'center',
       '#000000'
     );
 
+    // Touch has no key legend during play, so the gestures are explained here
+    if (this.touch) {
+      const lines = portrait
+        ? ['DRAG SIDEWAYS: MOVE', 'TAP: TURN', 'DRAG DOWN, HOLD: DROP']
+        : ['DRAG:MOVE  TAP:TURN  DOWN:DROP'];
+      const y0 = portrait ? startY + 26 : 153;
+      lines.forEach((line, i) => drawText(ctx, line, W / 2, y0 + i * 12, '#8fa6db', 'center', '#000000'));
+    }
+
     // Bottom centered footer lines
-    drawText(ctx, '© 2026 DREAN64', CANVAS_1P_W / 2, 206, '#6f87c7', 'center', '#000000');
+    const footY = H - 34;
+    drawText(ctx, '© 2026 DREAN64', W / 2, footY, '#6f87c7', 'center', '#000000');
     const urlCol = this.menuUrlHover ? '#5ce1f6' : '#6f87c7';
-    drawText(ctx, 'HTTP://DREAN64.ITCH.IO', CANVAS_1P_W / 2, 218, urlCol, 'center', '#000000');
+    drawText(ctx, 'HTTP://DREAN64.ITCH.IO', W / 2, footY + 12, urlCol, 'center', '#000000');
     if (this.menuUrlHover) {
       ctx.fillStyle = '#5ce1f6';
-      ctx.fillRect(72, 226, 176, 1);
+      ctx.fillRect(W / 2 - 88, footY + 20, 176, 1);
     }
-    this._drawVersionStamp(CANVAS_1P_W, CANVAS_1P_H);
+    this._addHit('url', W / 2 - 90, footY + 9, 180, 13, { url: MENU_URL });
+    this._drawVersionStamp(W, H);
   }
 
   _drawVersionStamp(w, h) {
@@ -874,6 +968,11 @@ export class Renderer {
 
   render1P(dt, board, meta) {
     this.time += dt;
+    this.hitAreas = [];
+    if (this.isPortrait()) {
+      this._render1PPortrait(board, meta);
+      return;
+    }
     this.setLogicalSize(CANVAS_1P_W, CANVAS_1P_H);
     const ctx = this.ctx;
     this._drawTiledBackground(CANVAS_1P_W, CANVAS_1P_H);
@@ -901,12 +1000,16 @@ export class Renderer {
     drawText(ctx, `x${Math.max(1, board.maxChain)}`, lx + 82, 75, '#ffe066', 'right', '#000000');
 
 
-    // Compact controls reminder
+    // Compact controls reminder, or buttons when playing by touch
     ctx.fillStyle = '#253154';
     ctx.fillRect(lx + 5, 159, 78, 1);
-    drawText(ctx, 'MOVE:←↑↓→', lx + 6, 171, '#96a8cf');
-    drawText(ctx, 'PAUSE: P', lx + 6, 189, '#6f87c7');
-    drawText(ctx, meta.musicOn ? 'MUSIC: M' : 'MUTED: M', lx + 6, 205, meta.musicOn ? '#6f87c7' : '#4a5575');
+    if (this.touch) {
+      this._drawGameButtons(board.state === 'gameover', meta, [[lx + 5, 164], [lx + 5, 197]], 78, 30);
+    } else {
+      drawText(ctx, 'MOVE:←↑↓→', lx + 6, 171, '#96a8cf');
+      drawText(ctx, 'PAUSE: P', lx + 6, 189, '#6f87c7');
+      drawText(ctx, meta.musicOn ? 'MUSIC: M' : 'MUTED: M', lx + 6, 205, meta.musicOn ? '#6f87c7' : '#4a5575');
+    }
 
     if (!meta.paused && this.pauseDecoys.size > 0) {
       this.pauseDecoys.clear();
@@ -948,15 +1051,87 @@ export class Renderer {
       this._drawPopups(board, boardX, 10);
     }
 
-    if (meta.confirmQuit) {
-      this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
-    } else if (meta.paused) {
-      this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'PAUSED', 'P/SPACE: RESUME', null);
+    this._drawPauseOverlay(CANVAS_1P_W, CANVAS_1P_H, meta);
+  }
+
+  /**
+   * Upright 1P layout: next pieces and score on top, the playfield below with the
+   * stats and buttons beside it, and the latest words underneath if there's room.
+   */
+  _render1PPortrait(board, meta) {
+    const W = PORTRAIT_W;
+    const H = this._portraitHeight(W, PORTRAIT_MIN_H, PORTRAIT_MAX_H);
+    this.setLogicalSize(W, H);
+    const ctx = this.ctx;
+    this._drawTiledBackground(W, H);
+
+    if (!meta.paused && this.pauseDecoys.size > 0) {
+      this.pauseDecoys.clear();
     }
+
+    // Words log rows that fit under the playfield; leftover height is split above and below
+    const spare = H - PORTRAIT_MIN_H;
+    const logRows = Math.max(0, Math.floor((spare - 11) / 10));
+    const logH = logRows > 0 ? logRows * 10 + 7 : 0;
+    const top = 4 + Math.floor((spare - (logRows > 0 ? logH + 4 : 0)) / 2);
+
+    // Next pieces and score
+    this._drawUpcomingStrip(board, 4, top, 76, null, 'left', { margin: 4, gap: 6, hatchShift: 1, sidePanel: false });
+    this._drawPanel(84, top, 72, 30);
+    drawText(ctx, 'SCORE', 88, top + 5, '#8fa6db');
+    drawText(ctx, String(board.score), 152, top + 17, '#ffe066', 'right', '#000000');
+
+    // Playfield (outer frame x: 4..96)
+    const boardX = 6;
+    const boardY = top + 36;
+    this._drawPlayfield(board, boardX, boardY, meta.paused);
+
+    // Stats column (x: 100..156), as tall as the playfield frame
+    const cx = 100;
+    const cw = 56;
+    const cy = boardY - 2;
+    this._drawPanel(cx, cy, cw, BOARD_H + 4);
+    const stats = [
+      ['LEVEL', String(board.level), '#ffffff'],
+      ['WORDS', String(board.wordsCount), '#a8ff78'],
+      ['CHAIN', `x${Math.max(1, board.maxChain)}`, '#ffe066'],
+      ['BEST', String(Math.max(meta.highScore, board.score)), '#d2dcf5'],
+    ];
+    stats.forEach(([label, value, color], i) => {
+      const y = cy + 7 + i * 34;
+      drawText(ctx, label, cx + 4, y, '#8fa6db');
+      drawText(ctx, value, cx + cw - 4, y + 11, color, 'right', '#000000');
+      ctx.fillStyle = '#253154';
+      ctx.fillRect(cx + 4, y + 25, cw - 8, 1);
+    });
+    this._drawGameButtons(board.state === 'gameover', meta, [[cx + 4, cy + 146], [cx + 4, cy + 184]], cw - 8, 34);
+
+    if (logRows > 0) {
+      const ly = boardY + BOARD_H + 6;
+      this._drawPanel(4, ly, W - 8, logH);
+      board.recentWords.slice(0, logRows).forEach((rw, i) => {
+        drawText(ctx, rw.word.slice(0, 9), 9, ly + 4 + i * 10, i === 0 ? '#a8ff78' : '#d2dcf5');
+        drawText(ctx, `+${rw.score}`, W - 9, ly + 4 + i * 10, '#ffe066', 'right');
+      });
+    }
+
+    // Floating popups drawn last so nothing ever occludes them
+    if (!meta.paused) {
+      this._drawPopups(board, boardX, boardY);
+    }
+    this._drawPauseOverlay(W, H, meta);
+  }
+
+  // Pause (menu once the round is over) and music buttons, at the two given corners
+  _drawGameButtons(roundEnded, meta, [first, second], w, h) {
+    if (roundEnded) this._drawButton('menu', 'MENU', first[0], first[1], w, h, '#5ce1f6');
+    else this._drawButton('pause', 'PAUSE', first[0], first[1], w, h);
+    this._drawButton('music', meta.musicOn ? 'MUSIC' : 'MUTED', second[0], second[1], w, h, meta.musicOn ? '#d2dcf5' : '#5f7199');
   }
 
   render2P(dt, boards, versus, meta) {
     this.time += dt;
+    this.hitAreas = [];
     this.setLogicalSize(CANVAS_2P_W, CANVAS_2P_H);
     const ctx = this.ctx;
     this._drawTiledBackground(CANVAS_2P_W, CANVAS_2P_H);
@@ -1051,7 +1226,9 @@ export class Renderer {
     // Controls legend footer (swaps to rematch/menu prompts when round ends)
     ctx.fillStyle = '#253154';
     ctx.fillRect(hudX + 5, 194, hudW - 10, 1);
-    if (versus.winner !== null) {
+    if (this.touch) {
+      this._drawGameButtons(versus.winner !== null, meta, [[hudX + 5, 199], [hudX + hudW / 2 + 2, 199]], hudW / 2 - 7, 28);
+    } else if (versus.winner !== null) {
       drawText(ctx, 'ENTER: REMATCH', hudCX, 200, '#a8ff78', 'center');
       drawText(ctx, 'ESC: MAIN MENU', hudCX, 214, '#5ce1f6', 'center');
     } else {
@@ -1066,26 +1243,41 @@ export class Renderer {
       this._drawPopups(boards[1], p2X, 10);
     }
 
-    if (meta.confirmQuit) {
-      this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
-    } else if (meta.paused) {
-      this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'PAUSED', 'P/SPACE: RESUME', null);
+    this._drawPauseOverlay(CANVAS_2P_W, CANVAS_2P_H, meta);
+  }
+
+  _drawPauseOverlay(w, h, meta) {
+    if (!meta.confirmQuit && !meta.paused) return;
+    this.hitAreas = []; // nothing under the overlay reacts
+    const title = meta.confirmQuit ? 'QUIT GAME?' : 'PAUSED';
+    if (this.touch) {
+      this._drawOverlay(w, h, title, '', null, true);
+    } else if (meta.confirmQuit) {
+      this._drawOverlay(w, h, title, w < 200 ? 'ENTER: QUIT' : 'PRESS ENTER TO QUIT', null);
+    } else {
+      this._drawOverlay(w, h, title, 'P/SPACE: RESUME', null);
     }
   }
 
-  _drawOverlay(w, h, title, line1, line2) {
+  _drawOverlay(w, h, title, line1, line2, buttons = false) {
     const ctx = this.ctx;
     ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
     ctx.fillRect(0, 0, w, h);
 
     const maxChars = Math.max(title.length, line1.length, line2 ? line2.length : 0);
     const bw = Math.min(w - 16, Math.max(192, maxChars * 8 + 20));
-    const bh = line2 ? 68 : 52;
+    const bh = buttons ? 74 : (line2 ? 68 : 52);
     const bx = Math.floor((w - bw) / 2);
     const by = Math.floor((h - bh) / 2);
 
     this._drawPanel(bx, by, bw, bh, '#5ce1f6', '#0c1222');
     drawText(ctx, title, w / 2, by + 12, '#ffe066', 'center', '#000000');
+    if (buttons) {
+      const btnW = Math.floor((bw - 24) / 2);
+      this._drawButton('resume', 'RESUME', bx + 8, by + 30, btnW, 34, '#a8ff78');
+      this._drawButton('quit', 'QUIT', bx + bw - 8 - btnW, by + 30, btnW, 34, '#ff5c6c');
+      return;
+    }
     drawText(ctx, line1, w / 2, by + 30, '#ffffff', 'center', '#000000');
     if (line2) {
       drawText(ctx, line2, w / 2, by + 46, '#a8ff78', 'center', '#000000');

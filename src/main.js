@@ -1,8 +1,7 @@
 import {
-  CANVAS_1P_W,
-  CANVAS_1P_H,
   CANVAS_2P_W,
   CANVAS_2P_H,
+  MIN_2P_SCALE,
   DAS_DELAY,
   ARR_INTERVAL,
   STORAGE_KEY,
@@ -14,6 +13,7 @@ import { VersusManager } from './engine/versus.js';
 import { Renderer } from './render/renderer.js';
 import { RetroAudio } from './audio/synth.js';
 import { Display } from './render/display.js';
+import { TouchControls } from './input/touch.js';
 // #if DEBUG
 import { DebugPanel } from './debug/panel.js';
 // #endif
@@ -131,6 +131,7 @@ class TextrixApp {
       mode: 1,   // 1 or 2
       lang: 'en',
       music: true,
+      offer2P: true, // false where two boards would be too small (upright phones)
       loading: false,
       highScore: loadHighScore('en'),
     };
@@ -143,6 +144,9 @@ class TextrixApp {
     this.rafId = null;
 
     this._bindEvents();
+    this.touch = new TouchControls(this.canvas, this);
+    // First guess: is the main pointer a finger? The first touch or key press corrects it
+    this.setTouchMode(window.matchMedia('(pointer: coarse)').matches);
     this._resizeCanvas();
 
     // Warm up default English dictionary quietly in background
@@ -162,8 +166,63 @@ class TextrixApp {
     this.display.reserveSides = this.debugPanel ? this.debugPanel.getReservedWidth() : 0;
 // #endif
     this.display.resize();
+
+    // The renderer picks the upright or wide layout from the shape of this area
+    const { w, h } = this.display.area();
+    this.renderer.viewport = { w, h };
+    const m = this.menuState;
+    m.offer2P = !this.renderer.isPortrait() || Math.min(w / CANVAS_2P_W, h / CANVAS_2P_H) >= MIN_2P_SCALE;
+    if (!m.offer2P) {
+      if (m.cursor === 0) m.cursor = 1;
+      if (this.screen === 'menu' && !m.loading) m.mode = 1;
+    }
   }
 
+  // Touch or keyboard: decides the on-screen prompts and buttons. Both always work.
+  setTouchMode(on) {
+    this.renderer.touch = on;
+  }
+
+  // A tap or click on something the renderer drew (Renderer.hitAreas)
+  activateArea(area) {
+    if (area.id === 'option') {
+      this._ensureMenuMusic();
+      this.menuState.cursor = area.row;
+      this._selectMenuValue(area.row, area.value);
+    } else if (area.id === 'url') {
+      window.open(area.url, '_blank', 'noopener,noreferrer');
+    } else if (area.id === 'pause') {
+      this._togglePause();
+    } else if (area.id === 'resume') {
+      this._resume();
+    } else if (area.id === 'music') {
+      this._toggleMusic();
+    } else if (area.id === 'quit' || area.id === 'menu') {
+      this.audio.playSfx('menuSelect');
+      this._returnToMenu();
+    }
+  }
+
+  _ensureMenuMusic() {
+    if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
+      this.audio.playMenuMusic();
+    }
+  }
+
+  startFromMenu() {
+    this.audio.playSfx('menuSelect');
+    this._startGame(true);
+  }
+
+  playAgain() {
+    this.audio.playSfx('menuSelect');
+    this._startGame(false);
+  }
+
+  // Taps right after a round ends are leftovers from playing, so they are ignored for a moment
+  canLeaveRound() {
+    return this.screen === 'playing' && this._isRoundEnded() && this.gameOverTimer >= 1;
+  }
 
   async _startGame(resetSeries = false) {
     if (this.menuState.loading) return;
@@ -219,8 +278,7 @@ class TextrixApp {
       }
 
       this.screen = 'playing';
-      this.renderer.menuUrlHover = false;
-      this.canvas.style.cursor = '';
+      this._setHover(null);
       this.paused = false;
       this.autoPaused = false;
       this.musicInterruptedByBlur = false;
@@ -281,6 +339,19 @@ class TextrixApp {
         this.audio.stopMusic();
       }
     }
+  }
+
+  _resume() {
+    this.confirmQuit = false;
+    this.paused = false;
+    this.autoPaused = false;
+    this.lastTimestamp = performance.now();
+    if (this.menuState.music && this.audio.musicEnabled) {
+      this.audio.startMusic();
+    } else {
+      this.audio.stopMusic();
+    }
+    this.audio.playSfx('unpause');
   }
 
   _setAutoPaused(shouldPause) {
@@ -393,6 +464,7 @@ class TextrixApp {
   }
 
   _handleKeyDown(e) {
+    this.setTouchMode(false);
     if (e.repeat) {
       // Prevent browser OS key-repeat from fighting our DAS/ARR
       if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
@@ -414,22 +486,21 @@ class TextrixApp {
     }
 
     if (this.screen === 'menu') {
-      if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
-        this.audio.playMenuMusic();
-      }
+      this._ensureMenuMusic();
+      const rows = this.menuState.offer2P ? [0, 1, 2] : [1, 2];
+      const row = Math.max(0, rows.indexOf(this.menuState.cursor));
       if (code === 'ArrowUp') {
-        this.menuState.cursor = (this.menuState.cursor + 2) % 3;
+        this.menuState.cursor = rows[(row + rows.length - 1) % rows.length];
         this.audio.playSfx('menuMove');
       } else if (code === 'ArrowDown') {
-        this.menuState.cursor = (this.menuState.cursor + 1) % 3;
+        this.menuState.cursor = rows[(row + 1) % rows.length];
         this.audio.playSfx('menuMove');
       } else if (code === 'ArrowLeft') {
         this._adjustMenuOption(this.menuState.cursor, -1, false);
       } else if (code === 'ArrowRight') {
         this._adjustMenuOption(this.menuState.cursor, 1, false);
       } else if (code === 'Enter') {
-        this.audio.playSfx('menuSelect');
-        this._startGame(true);
+        this.startFromMenu();
       }
       return;
     }
@@ -441,16 +512,7 @@ class TextrixApp {
         this._returnToMenu();
       } else if (code === 'Escape' || code === 'Backspace') {
         e.preventDefault();
-        this.confirmQuit = false;
-        this.paused = false;
-        this.autoPaused = false;
-        this.lastTimestamp = performance.now();
-        if (this.menuState.music && this.audio.musicEnabled) {
-          this.audio.startMusic();
-        } else {
-          this.audio.stopMusic();
-        }
-        this.audio.playSfx('unpause');
+        this._resume();
       }
       return;
     }
@@ -480,10 +542,7 @@ class TextrixApp {
     }
 
     if (this._isRoundEnded()) {
-      if (code === 'Enter') {
-        this.audio.playSfx('menuSelect');
-        this._startGame(false);
-      }
+      if (code === 'Enter') this.playAgain();
       return;
     }
 
@@ -568,30 +627,28 @@ class TextrixApp {
     }
   }
 
-  _isOverMenuUrl(e) {
-    if (this.screen !== 'menu') return false;
-    const { x: lx, y: ly } = this.display.toFrame(e.clientX, e.clientY);
-    const u = this.renderer.menuUrlRect;
-    return lx >= u.x && lx <= u.x + u.w && ly >= u.y && ly <= u.y + u.h;
+  _areaUnderMouse(e) {
+    const { x, y } = this.display.toFrame(e.clientX, e.clientY);
+    const area = this.renderer.hitAt(x, y);
+    return area && area.id !== 'box' ? area : null;
+  }
+
+  _setHover(area) {
+    this.renderer.menuUrlHover = area?.id === 'url';
+    this.canvas.style.cursor = area ? 'pointer' : '';
   }
 
   _bindEvents() {
     window.addEventListener('keydown', (e) => this._handleKeyDown(e));
     window.addEventListener('keyup', (e) => this._handleKeyUp(e));
     window.addEventListener('resize', () => this._resizeCanvas());
-    this.canvas.addEventListener('mousemove', (e) => {
-      const over = this._isOverMenuUrl(e);
-      this.renderer.menuUrlHover = over;
-      this.canvas.style.cursor = over ? 'pointer' : '';
-    });
-    this.canvas.addEventListener('mouseleave', () => {
-      this.renderer.menuUrlHover = false;
-      this.canvas.style.cursor = '';
-    });
+    this.canvas.addEventListener('mousemove', (e) => this._setHover(this._areaUnderMouse(e)));
+    this.canvas.addEventListener('mouseleave', () => this._setHover(null));
     this.canvas.addEventListener('click', (e) => {
-      if (this._isOverMenuUrl(e)) {
-        window.open(this.renderer.menuUrlRect.url, '_blank', 'noopener,noreferrer');
-      }
+      const area = this._areaUnderMouse(e);
+      if (!area) return;
+      this.activateArea(area);
+      this._setHover(null);
     });
 
     // Silently pause when tab/window loses focus and immediately resume when focus returns
@@ -639,6 +696,7 @@ class TextrixApp {
   }
 
   _update(dt) {
+    this.touch.update();
     if (this.screen !== 'playing' || this.paused || this.autoPaused) return;
     if (this._isRoundEnded()) {
       this.gameOverTimer += dt;
