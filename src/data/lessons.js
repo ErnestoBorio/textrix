@@ -1,5 +1,5 @@
 /**
- * Tutorial content, per language.
+ * Tutorial content. It's in English, words included, whatever language the game is set to.
  *
  * `rows` are the bottom rows of the board: capitals are blocks already there, lowercase
  * letters (and *) mark where the falling piece has to go, dots are empty.
@@ -8,10 +8,10 @@
  * `goal` is the word that completes the lesson (the last one of a chain). Pick blocks that
  * allow no other word: making a real word and being told to try again is confusing
  * (the engine tests try every placement).
- * Text lines hold 11 characters at most, and the font has no accented vowels.
+ * Text lines hold 11 characters at most.
  */
 
-const EN_LESSONS = [
+const LESSONS = [
   {
     rows: ['...f....', '...o....', '...X....'],
     piece: 'FO',
@@ -57,82 +57,17 @@ const EN_LESSONS = [
   },
 ];
 
-const ES_LESSONS = [
-  {
-    rows: ['...l....', '...u....', '...Z....'],
-    piece: 'LU',
-    goal: 'LUZ',
-    text: ['PON "LU"', 'SOBRE LA Z'],
-    keys: ['←→ MOVER', '↓ BAJAR'],
-    touch: ['ARRASTRA', 'DE LADO Y', 'HACIA ABAJO'],
-    done: ['SE BORRAN', 'PALABRAS DE', '3 LETRAS', 'O MAS'],
-  },
-  {
-    rows: ['..Pan...'],
-    piece: 'NA',
-    goal: 'PAN',
-    text: ['GIRA Y', 'FORMA PAN'],
-    keys: ['↑ GIRAR'],
-    touch: ['TOCA: GIRAR'],
-    done: ['SE LEEN', 'DE LADO O', 'HACIA ABAJO'],
-  },
-  {
-    rows: ['.HV.....', '.LUnaGD.'],
-    piece: 'AN',
-    goal: 'LUNA',
-    text: ['4 LETRAS', 'O MAS HACEN', 'ALGO EXTRA.', 'FORMA LUNA'],
-    done: ['EXPLOTA!', 'Y SE LLEVA', 'LOS BLOQUES', 'QUE TOCA'],
-  },
-  {
-    rows: ['.FL*r...'],
-    piece: 'R*',
-    goal: 'FLOR',
-    text: ['TU PREMIO:', '* PUEDE SER', 'CUALQUIER', 'LETRA.', 'FORMA FL*R'],
-    done: ['* SIRVE EN', 'PALABRAS DE', '4 LETRAS', 'O MAS'],
-  },
-  {
-    rows: ['..GaT...', '..PaZO..'],
-    piece: 'AA',
-    goal: 'GATO',
-    text: ['FORMA PAZ', 'Y MIRA', 'QUE CAE'],
-    done: ['CADENA!', 'SI AL CAER', 'SE FORMA', 'OTRA, VALE', 'MAS'],
-  },
-  {
-    rows: ['..B.....', '..K.R...', '.NGDV...', 'TPLCMF..'],
-    text: ['NO PASES', 'LA LINEA.', 'VA BAJANDO', 'MIENTRAS', 'JUEGAS'],
-  },
-];
-
-export const TUTORIALS = {
-  en: {
-    lessons: EN_LESSONS,
-    step: 'STEP',
-    retry: 'TRY AGAIN',
-    ready: 'READY?',
-    readyKeys: 'ENTER: PLAY',
-    readyTouch: 'TAP TO PLAY',
-    skip: 'SKIP',
-    menuLabel: 'HOW TO PLAY',
-    ask: 'NEW HERE?',
-    askTutorial: 'TUTORIAL',
-    askPlay: 'JUST PLAY',
-  },
-  es: {
-    lessons: ES_LESSONS,
-    step: 'PASO',
-    retry: 'OTRA VEZ',
-    ready: 'LISTO?',
-    readyKeys: 'ENTER:JUGAR',
-    readyTouch: 'TOCA: JUGAR',
-    skip: 'SALIR',
-    menuLabel: 'COMO JUGAR',
-    ask: 'PRIMERA VEZ?',
-    askTutorial: 'TUTORIAL',
-    askPlay: 'JUGAR YA',
-  },
+export const TUTORIAL = {
+  lang: 'en',
+  lessons: LESSONS,
+  step: 'STEP',
+  retry: 'TRY AGAIN',
+  ready: 'READY?',
+  readyKeys: 'ENTER: PLAY',
+  readyTouch: 'TAP TO PLAY',
+  skip: 'SKIP',
+  menuLabel: 'HOW TO PLAY',
+  ask: 'NEW HERE?',
+  askTutorial: 'TUTORIAL',
+  askPlay: 'JUST PLAY',
 };
-
-/** The tutorial of a language, or the English one if it has none yet. */
-export function tutorialFor(langCode) {
-  return TUTORIALS[langCode] || TUTORIALS.en;
-}

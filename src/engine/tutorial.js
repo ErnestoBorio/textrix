@@ -1,6 +1,6 @@
 import { ROWS, COLS, TILE, DANGER_START_ROW, HINT_DELAY } from '../config.js';
 import { PIECE_TYPES } from '../data/palettes.js';
-import { tutorialFor } from '../data/lessons.js';
+import { TUTORIAL } from '../data/lessons.js';
 import { Board } from './board.js';
 
 const DONE_TIME = 3.6;        // seconds the "what you just learned" text stays before the next lesson
@@ -22,7 +22,7 @@ const LINE_LAST_ROW = 4;      // ...until this row
 export class TutorialBoard extends Board {
   constructor(langPack, dictSet, callbacks = {}) {
     super(0, langPack, dictSet, callbacks);
-    this.content = tutorialFor(langPack.code);
+    this.content = TUTORIAL;
     this.callbacks = {
       ...callbacks,
       onMatch: (index, summary) => {

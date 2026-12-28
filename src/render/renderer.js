@@ -20,7 +20,7 @@ import {
 } from '../config.js';
 import { PIECE_TYPES } from '../data/palettes.js';
 import { LANGUAGES, ENABLED_LANGUAGES } from '../data/languages.js';
-import { tutorialFor } from '../data/lessons.js';
+import { TUTORIAL } from '../data/lessons.js';
 import { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText, drawMicroText, drawLanguageFlag } from './sprites.js';
 import { VERSION } from '../version.js';
 
@@ -842,7 +842,7 @@ export class Renderer {
         index: 3,
         id: 'tutorial',
         current: null, // a button, not a setting
-        options: [{ label: tutorialFor(menuState.lang).menuLabel, value: 'tutorial' }],
+        options: [{ label: TUTORIAL.menuLabel, value: 'tutorial' }],
       },
     ];
 
@@ -950,7 +950,7 @@ export class Renderer {
     const blink = Math.floor(this.time * 2.4) % 2 === 0;
     const startLabel = menuState.loading ? 'LOADING DICT...' : (this.touch
       ? 'TAP TO START'
-      : (menuState.cursor === 3 ? `ENTER: ${tutorialFor(menuState.lang).menuLabel}` : 'PRESS ENTER TO START'));
+      : (menuState.cursor === 3 ? `ENTER: ${TUTORIAL.menuLabel}` : 'PRESS ENTER TO START'));
     drawText(
       ctx,
       startLabel,
@@ -989,7 +989,7 @@ export class Renderer {
   // "New here?", asked before the first game
   _drawTutorialQuestion(w, h, menuState) {
     const ctx = this.ctx;
-    const text = tutorialFor(menuState.lang);
+    const text = TUTORIAL;
     ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
     ctx.fillRect(0, 0, w, h);
     this.hitAreas = [];
@@ -1058,7 +1058,7 @@ export class Renderer {
       this._drawGameButtons(board.state === 'gameover', meta, [[lx + 5, 164], [lx + 5, 197]], 78, 30);
     } else {
       drawText(ctx, 'MOVE:←↑↓→', lx + 6, 171, '#96a8cf');
-      drawText(ctx, meta.tutorial ? `${tutorialFor(meta.lang).skip}:ESC` : 'PAUSE: P', lx + 6, 189, '#6f87c7');
+      drawText(ctx, meta.tutorial ? `${TUTORIAL.skip}:ESC` : 'PAUSE: P', lx + 6, 189, '#6f87c7');
       drawText(ctx, meta.musicOn ? 'MUSIC: M' : 'MUTED: M', lx + 6, 205, meta.musicOn ? '#6f87c7' : '#4a5575');
     }
 
@@ -1176,7 +1176,7 @@ export class Renderer {
   // Pause (menu once the round is over) and music buttons, at the two given corners
   _drawGameButtons(roundEnded, meta, [first, second], w, h) {
     if (meta.tutorial) {
-      const { skip } = tutorialFor(meta.lang);
+      const { skip } = TUTORIAL;
       this._drawButton('skip', this.touch ? skip : 'ESC', first[0], first[1], w, h, '#5ce1f6');
     } else if (roundEnded) this._drawButton('menu', 'MENU', first[0], first[1], w, h, '#5ce1f6');
     else this._drawButton('pause', 'PAUSE', first[0], first[1], w, h);

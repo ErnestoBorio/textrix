@@ -8,7 +8,7 @@ import {
   TUTORIAL_KEY,
 } from './config.js';
 import { LANGUAGES, ENABLED_LANGUAGES } from './data/languages.js';
-import { tutorialFor } from './data/lessons.js';
+import { TUTORIAL } from './data/lessons.js';
 import { loadDictionary } from './engine/dictionary.js';
 import { Board } from './engine/board.js';
 import { TutorialBoard } from './engine/tutorial.js';
@@ -248,7 +248,7 @@ class TextrixApp {
     this.audio.playSfx('menuSelect');
     if (shouldOfferTutorial()) {
       this.menuState.ask = 'tutorial';
-      const { ask, askTutorial, askPlay } = tutorialFor(this.menuState.lang);
+      const { ask, askTutorial, askPlay } = TUTORIAL;
       this._announce(`${ask} ${askTutorial} / ${askPlay}`);
       return;
     }
@@ -274,8 +274,8 @@ class TextrixApp {
     this.audio.playSfx('menuSelect');
     m.loading = true;
     try {
-      const langPack = LANGUAGES[m.lang];
-      const dictEntry = await loadDictionary(langPack.code);
+      const langPack = LANGUAGES[TUTORIAL.lang];
+      const dictEntry = await loadDictionary(TUTORIAL.lang);
       rememberTutorialOffered();
       this.afterTutorial = { mode: m.mode, play: playAfter };
       m.mode = 1;
@@ -865,7 +865,7 @@ class TextrixApp {
 
   _render(dt) {
     const meta = {
-      lang: this.menuState.lang,
+      lang: this.tutorial ? TUTORIAL.lang : this.menuState.lang,
       highScore: this.menuState.highScore,
       paused: this.paused || this.autoPaused,
       confirmQuit: this.confirmQuit,
