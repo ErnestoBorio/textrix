@@ -89,3 +89,4 @@ export const WORDS_PER_LEVEL = 10;          // Words matched per level-up
 
 
 export const STORAGE_KEY = 'textrix_highscores_v1';
+export const TUTORIAL_KEY = 'textrix_tutorial_v1';

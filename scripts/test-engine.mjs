@@ -19,6 +19,8 @@ import { loadDictionary } from '../src/engine/dictionary.js';
 import { evaluateBoard } from '../src/engine/wordMatcher.js';
 import { Board } from '../src/engine/board.js';
 import { VersusManager } from '../src/engine/versus.js';
+import { TutorialBoard } from '../src/engine/tutorial.js';
+import { TUTORIALS } from '../src/data/lessons.js';
 
 function emptyGrid() {
   return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
@@ -940,6 +942,72 @@ async function run() {
     assert.ok(followed > 20, `Followed enough hints (${followed})`);
   }
   console.log('PASS: Word hint (4+ letters, after 5 pieces without one, everyday words first, always a real match)');
+
+  // Tutorial: every lesson can be done as shown, and only as shown
+  {
+    const DT = 1 / 60;
+    for (const [lang, dict] of [['en', en.words], ['es', es.words]]) {
+      const events = [];
+      const b = new TutorialBoard(LANGUAGES[lang], dict, { onMatch: (_i, m) => events.push(...m.words) });
+      const run = (until) => {
+        for (let i = 0; i < 3000 && !until(); i++) b.update(DT);
+        assert.ok(until(), `${lang} lesson ${b.lessonIndex + 1} moves on from ${b.phase}`);
+      };
+      for (let n = 0; n < b.lessonCount; n++) {
+        assert.equal(b.lessonIndex, n);
+        const { lesson } = b;
+        for (const touch of [false, true]) {
+          for (const l of b.message(touch).lines) assert.ok(l.text.length <= 11, `"${l.text}" fits the playfield`);
+        }
+        if (!lesson.piece) break;
+        for (const line of lesson.done) assert.ok(line.length <= 11, `"${line}" fits the playfield`);
+
+        const all = new Set();
+        b.grid.forEach((row, r) => row.forEach((cell, c) => cell && all.add(`${r},${c}`)));
+        assert.equal(evaluateBoard(b.grid, all, dict, LANGUAGES[lang], 1, 1).matchedWords.length, 0, 'No word is there from the start');
+
+        // Left alone, the piece lands in the wrong place and the lesson starts over
+        run(() => b.phase === 'retry');
+        assert.equal(b.advance(), true, 'Waits a moment before taking input');
+        run(() => b.phase === 'try');
+        assert.equal(b.lessonIndex, n);
+        assert.equal(b.advance(), false, 'Keys move the piece while it falls');
+
+        // Put it on the outline
+        const target = b.hint.cells;
+        if (target[0].r === target[1].r) b.rotateActivePiece();
+        const left = () => b.activePiece.x + Math.min(...b.activePiece.cells.map((c) => c.dx));
+        while (left() !== target[0].c) assert.ok(b.moveHorizontal(Math.sign(target[0].c - left())));
+        const p = b.activePiece;
+        const floor = b._findFloorPixelY(p.x, p.y, p.cells) / TILE;
+        for (const t of target) {
+          assert.ok(p.cells.some((c) => c.letter === t.letter && p.x + c.dx === t.c && floor + c.dy === t.r), `${lang} ${lesson.goal}: ${t.letter} lands on its outline`);
+        }
+        events.length = 0;
+        b.setSoftDrop(true);
+        run(() => b.phase === 'done');
+        b.setSoftDrop(false);
+        assert.equal(events.at(-1).word, lesson.goal);
+        if (n === 2) assert.ok(events.at(-1).badges.includes('BLAST!') && events.at(-1).badges.includes('WILD!'));
+        if (n === 4) assert.ok(events.length === 2 && events[1].badges.includes('CHAIN x2'));
+        assert.equal(b.score, 0, 'Practice scores nothing');
+        run(() => b.phase !== 'done');
+      }
+      assert.equal(b.phase, 'watch');
+      run(() => b.phase === 'ready');
+      for (const touch of [false, true]) {
+        for (const l of b.message(touch).lines) assert.ok(l.text.length <= 11, `"${l.text}" fits the playfield`);
+      }
+      assert.ok(b.dangerRow > DANGER_START_ROW && b.getHighestOccupiedRow() > b.dangerRow, 'The line came down, but not to the blocks');
+      run(() => b.phaseTime > 1);
+      assert.equal(b.advance(), 'finished');
+    }
+    for (const t of Object.values(TUTORIALS)) {
+      for (const s of [t.retry, t.ready, t.readyKeys, t.readyTouch]) assert.ok(s.length <= 11, `"${s}" fits the playfield`);
+      assert.ok(t.skip.length <= 5, 'The skip label fits its button');
+    }
+  }
+  console.log('PASS: Tutorial (every lesson works as shown in English and Spanish, wrong spots start it over)');
 
   console.log('\nALL ENGINE TESTS PASSED!');
 }

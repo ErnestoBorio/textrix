@@ -312,6 +312,25 @@ export class Board {
     this._queueGameOverWipe();
   }
 
+  _makeActivePiece(next, x, y) {
+    return {
+      type: next.type,
+      size: next.size,
+      rotation: 0,
+      x,
+      y,
+      cells: next.cells,
+      isCursed: next.isCursed,
+      grounded: false,
+      lockTimer: 0,
+      lockResets: 0,
+      softDropHoldTime: 0,
+      rotAnim: 0,
+      rotFromOffsets: null,
+      landShake: 0,
+    };
+  }
+
   _spawnPiece(animateQueue = true) {
     if (this.pendingGarbage > 0) {
       const count = Math.min(this.pendingGarbage, 4);
@@ -338,22 +357,7 @@ export class Board {
 
     this.piecesSpawned++;
 
-    this.activePiece = {
-      type: next.type,
-      size: next.size,
-      rotation: 0,
-      x: spawnX,
-      y: spawnY,
-      cells: next.cells,
-      isCursed: next.isCursed,
-      grounded: false,
-      lockTimer: 0,
-      lockResets: 0,
-      softDropHoldTime: 0,
-      rotAnim: 0,
-      rotFromOffsets: null,
-      landShake: 0,
-    };
+    this.activePiece = this._makeActivePiece(next, spawnX, spawnY);
 
     if (next.isCursed) {
       this.incomingCurseNotice = 1.6;

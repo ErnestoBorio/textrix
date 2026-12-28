@@ -20,6 +20,7 @@ import {
 } from '../config.js';
 import { PIECE_TYPES } from '../data/palettes.js';
 import { LANGUAGES, ENABLED_LANGUAGES } from '../data/languages.js';
+import { tutorialFor } from '../data/lessons.js';
 import { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText, drawMicroText, drawLanguageFlag } from './sprites.js';
 import { VERSION } from '../version.js';
 
@@ -212,6 +213,12 @@ export class Renderer {
       this._drawDangerLine(board, ox, oy);
     }
 
+    // Tutorial text, behind the blocks and the falling piece
+    if (board.message) {
+      const { y, lines } = board.message(this.touch);
+      this._drawGridLines(ox + BOARD_W / 2, lines.map((l, i) => ({ ...l, y: oy + y + i * 11 })));
+    }
+
     const isGameOverFlash = board.state === 'gameover' && !board.gameOverCleared && board.gameOverClearSet;
     const flashPhase = (board.state === 'clearing' || isGameOverFlash) && Math.floor(this.time * 18) % 2 === 0;
     // Only the matched words' letters flash; blasted neighbors and broken rocks just burst when the clear lands
@@ -297,7 +304,9 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.save();
     ctx.globalAlpha = 0.7 + 0.3 * Math.sin(hint.age * 6);
-    for (const { r, c, empty } of hint.cells) {
+    for (const { r, c, empty, letter } of hint.cells) {
+      // The tutorial also shows which letter goes where
+      if (letter) drawGlyph7x7(ctx, letter, ox + c * TILE + 2, oy + r * TILE + 2, '#8c8250');
       ctx.fillStyle = empty ? '#ffe066' : '#ffffff'; // yellow would vanish on a yellow block
       const x = ox + c * TILE;
       const y = oy + r * TILE;
@@ -829,6 +838,12 @@ export class Renderer {
           { label: 'SILENCE', value: false },
         ],
       },
+      {
+        index: 3,
+        id: 'tutorial',
+        current: null, // a button, not a setting
+        options: [{ label: tutorialFor(menuState.lang).menuLabel, value: 'tutorial' }],
+      },
     ];
 
     // Two boards don't fit on an upright phone, so the players row is left out there
@@ -867,7 +882,8 @@ export class Renderer {
       for (let oi = 0; oi < count; oi++) {
         const opt = row.options[oi];
         const px = optAreaX + oi * (pillW + rowGap);
-        const isSelected = row.current === opt.value;
+        const isButton = row.id === 'tutorial';
+        const isSelected = row.current === opt.value || (isButton && focused);
 
         let fill = '#0d1222';
         let border = '#1c2642';
@@ -881,6 +897,9 @@ export class Renderer {
           fill = '#1b355c';
           border = '#4a70a8';
           textCol = '#ffffff';
+        } else if (isButton) {
+          border = '#32416b';
+          textCol = '#a8bce8';
         } else if (focused) {
           fill = '#10172b';
           border = '#27355c';
@@ -929,7 +948,9 @@ export class Renderer {
     // Subtle start prompt below the menu frame
     const startY = portrait ? boxY + boxH + 24 : 178;
     const blink = Math.floor(this.time * 2.4) % 2 === 0;
-    const startLabel = menuState.loading ? 'LOADING DICT...' : (this.touch ? 'TAP TO START' : 'PRESS ENTER TO START');
+    const startLabel = menuState.loading ? 'LOADING DICT...' : (this.touch
+      ? 'TAP TO START'
+      : (menuState.cursor === 3 ? `ENTER: ${tutorialFor(menuState.lang).menuLabel}` : 'PRESS ENTER TO START'));
     drawText(
       ctx,
       startLabel,
@@ -940,17 +961,19 @@ export class Renderer {
       '#000000'
     );
 
+    const footY = H - 34;
+
     // Touch has no key legend during play, so the gestures are explained here
     if (this.touch) {
       const lines = portrait
         ? ['DRAG SIDEWAYS: MOVE', 'TAP: TURN', 'DRAG DOWN, HOLD: DROP']
         : ['DRAG:MOVE  TAP:TURN  DOWN:DROP'];
-      const y0 = portrait ? startY + 26 : 153;
-      lines.forEach((line, i) => drawText(ctx, line, W / 2, y0 + i * 12, '#8fa6db', 'center', '#000000'));
+      const roomy = startY + 58 <= footY - 6;
+      const y0 = startY + (roomy ? 26 : 13);
+      lines.forEach((line, i) => drawText(ctx, line, W / 2, y0 + i * (roomy ? 12 : 10), '#8fa6db', 'center', '#000000'));
     }
 
     // Bottom centered footer lines
-    const footY = H - 34;
     drawText(ctx, '© 2026 DREAN64', W / 2, footY, '#6f87c7', 'center', '#000000');
     const urlCol = this.menuUrlHover ? '#5ce1f6' : '#6f87c7';
     drawText(ctx, 'HTTP://DREAN64.ITCH.IO', W / 2, footY + 12, urlCol, 'center', '#000000');
@@ -960,6 +983,34 @@ export class Renderer {
     }
     this._addHit('url', W / 2 - 90, footY + 9, 180, 13, { url: MENU_URL });
     this._drawVersionStamp(W, H);
+    if (menuState.ask) this._drawTutorialQuestion(W, H, menuState);
+  }
+
+  // "New here?", asked before the first game
+  _drawTutorialQuestion(w, h, menuState) {
+    const ctx = this.ctx;
+    const text = tutorialFor(menuState.lang);
+    ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
+    ctx.fillRect(0, 0, w, h);
+    this.hitAreas = [];
+    this._addHit('box', 0, 0, w, h); // nothing under the question reacts
+
+    const bw = 204;
+    const bh = 78;
+    const bx = Math.floor((w - bw) / 2);
+    const by = Math.floor((h - bh) / 2);
+    this._drawPanel(bx, by, bw, bh, '#5ce1f6', '#0c1222');
+    drawText(ctx, text.ask, w / 2, by + 12, '#ffe066', 'center', '#000000');
+    const btnW = (bw - 24) / 2;
+    [['tutorial', text.askTutorial, bx + 8], ['play', text.askPlay, bx + bw - 8 - btnW]].forEach(([id, label, x]) => {
+      // With a keyboard one of the two is selected, and Enter picks it
+      const dim = !this.touch && menuState.ask !== id;
+      this._drawButton(`ask-${id}`, label, x, by + 32, btnW, 34, dim ? '#5f7199' : '#a8ff78');
+      if (!this.touch && !dim) {
+        ctx.strokeStyle = '#ffe066';
+        ctx.strokeRect(x + 0.5, by + 32.5, btnW - 1, 33);
+      }
+    });
   }
 
   _drawVersionStamp(w, h) {
@@ -1007,7 +1058,7 @@ export class Renderer {
       this._drawGameButtons(board.state === 'gameover', meta, [[lx + 5, 164], [lx + 5, 197]], 78, 30);
     } else {
       drawText(ctx, 'MOVE:←↑↓→', lx + 6, 171, '#96a8cf');
-      drawText(ctx, 'PAUSE: P', lx + 6, 189, '#6f87c7');
+      drawText(ctx, meta.tutorial ? `${tutorialFor(meta.lang).skip}:ESC` : 'PAUSE: P', lx + 6, 189, '#6f87c7');
       drawText(ctx, meta.musicOn ? 'MUSIC: M' : 'MUTED: M', lx + 6, 205, meta.musicOn ? '#6f87c7' : '#4a5575');
     }
 
@@ -1124,7 +1175,10 @@ export class Renderer {
 
   // Pause (menu once the round is over) and music buttons, at the two given corners
   _drawGameButtons(roundEnded, meta, [first, second], w, h) {
-    if (roundEnded) this._drawButton('menu', 'MENU', first[0], first[1], w, h, '#5ce1f6');
+    if (meta.tutorial) {
+      const { skip } = tutorialFor(meta.lang);
+      this._drawButton('skip', this.touch ? skip : 'ESC', first[0], first[1], w, h, '#5ce1f6');
+    } else if (roundEnded) this._drawButton('menu', 'MENU', first[0], first[1], w, h, '#5ce1f6');
     else this._drawButton('pause', 'PAUSE', first[0], first[1], w, h);
     this._drawButton('music', meta.musicOn ? 'MUSIC' : 'MUTED', second[0], second[1], w, h, meta.musicOn ? '#d2dcf5' : '#5f7199');
   }

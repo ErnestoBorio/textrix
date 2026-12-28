@@ -5,10 +5,13 @@ import {
   DAS_DELAY,
   ARR_INTERVAL,
   STORAGE_KEY,
+  TUTORIAL_KEY,
 } from './config.js';
 import { LANGUAGES, ENABLED_LANGUAGES } from './data/languages.js';
+import { tutorialFor } from './data/lessons.js';
 import { loadDictionary } from './engine/dictionary.js';
 import { Board } from './engine/board.js';
+import { TutorialBoard } from './engine/tutorial.js';
 import { VersusManager } from './engine/versus.js';
 import { Renderer } from './render/renderer.js';
 import { RetroAudio } from './audio/synth.js';
@@ -36,6 +39,27 @@ function saveHighScore(lang, score) {
       data[lang] = score;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
+  } catch {
+    // Ignore storage errors in private browsing
+  }
+}
+
+let tutorialOffered = false; // for browsers that don't let the game store anything
+
+// The tutorial is offered once, to players who haven't got a score yet
+function shouldOfferTutorial() {
+  if (tutorialOffered) return false;
+  try {
+    return !localStorage.getItem(TUTORIAL_KEY) && !localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return true;
+  }
+}
+
+function rememberTutorialOffered() {
+  tutorialOffered = true;
+  try {
+    localStorage.setItem(TUTORIAL_KEY, '1');
   } catch {
     // Ignore storage errors in private browsing
   }
@@ -127,7 +151,8 @@ class TextrixApp {
     this.renderSkipped = false;
 
     this.menuState = {
-      cursor: 0, // 0=mode, 1=lang, 2=music
+      cursor: 0, // 0=mode, 1=lang, 2=music, 3=tutorial
+      ask: null, // "New here?" is open: 'tutorial' or 'play', whichever is selected
       mode: 1,   // 1 or 2
       lang: 'en',
       music: true,
@@ -137,6 +162,8 @@ class TextrixApp {
     };
 
     this.boards = [];
+    this.tutorial = null; // the TutorialBoard while it's being played, also in boards[0]
+    this.afterTutorial = null; // { mode, play }: the menu's players, and whether skipping it starts a game
     this.inputs = [new PlayerInputState(), new PlayerInputState()];
     this.prevPadButtons = [[], []];
 
@@ -186,12 +213,18 @@ class TextrixApp {
 
   // A tap or click on something the renderer drew (Renderer.hitAreas)
   activateArea(area) {
-    if (area.id === 'option') {
+    if (area.id === 'option' && area.row === 3) {
+      this._startTutorial(false);
+    } else if (area.id === 'option') {
       this._ensureMenuMusic();
       this.menuState.cursor = area.row;
       this._selectMenuValue(area.row, area.value);
     } else if (area.id === 'url') {
       window.open(area.url, '_blank', 'noopener,noreferrer');
+    } else if (area.id === 'ask-tutorial' || area.id === 'ask-play') {
+      this._answerTutorialQuestion(area.id === 'ask-tutorial');
+    } else if (area.id === 'skip') {
+      this._leaveTutorial(false);
     } else if (area.id === 'pause') {
       this._togglePause();
     } else if (area.id === 'resume') {
@@ -211,8 +244,75 @@ class TextrixApp {
   }
 
   startFromMenu() {
+    if (this.menuState.loading) return;
     this.audio.playSfx('menuSelect');
+    if (shouldOfferTutorial()) {
+      this.menuState.ask = 'tutorial';
+      const { ask, askTutorial, askPlay } = tutorialFor(this.menuState.lang);
+      this._announce(`${ask} ${askTutorial} / ${askPlay}`);
+      return;
+    }
     this._startGame(true);
+  }
+
+  _answerTutorialQuestion(yes) {
+    this.menuState.ask = null;
+    rememberTutorialOffered();
+    if (yes) {
+      this._startTutorial(true);
+    } else {
+      this.audio.playSfx('menuSelect');
+      this._startGame(true);
+    }
+  }
+
+  // playAfter: skipping the tutorial starts the game the player was about to play
+  async _startTutorial(playAfter) {
+    const m = this.menuState;
+    if (m.loading) return;
+    this.audio.unlock();
+    this.audio.playSfx('menuSelect');
+    m.loading = true;
+    try {
+      const langPack = LANGUAGES[m.lang];
+      const dictEntry = await loadDictionary(langPack.code);
+      rememberTutorialOffered();
+      this.afterTutorial = { mode: m.mode, play: playAfter };
+      m.mode = 1;
+      m.cursor = m.offer2P ? 0 : 1; // so that Enter starts a game when back in the menu
+      this.tutorial = new TutorialBoard(langPack, dictEntry.words, {
+        onSfx: (name, extra) => this.audio.playSfx(name, extra),
+        onPhase: (board) => {
+          // Keys still held from the last piece must not throw the next one down
+          this.inputs[0].reset();
+          this._announce(board.message(this.renderer.touch).lines.map((l) => l.text).join(' '));
+        },
+      });
+      this.boards = [this.tutorial];
+      this._enterPlaying();
+    } catch (err) {
+      m.loading = false;
+      console.error('Failed to start the tutorial:', err);
+      this._announce('Failed to load dictionary.');
+    }
+  }
+
+  // Enter, a tap or the turn button: true if the tutorial took it, false if it's a normal move
+  continueTutorial() {
+    if (!this.tutorial) return false;
+    const result = this.tutorial.advance();
+    if (result === 'finished') this._leaveTutorial(true);
+    return Boolean(result);
+  }
+
+  _leaveTutorial(finished) {
+    const play = finished || this.afterTutorial.play;
+    if (!play) this.audio.playSfx('menuSelect');
+    this._returnToMenu(!play);
+    if (play) {
+      this.audio.playSfx('menuSelect');
+      this._startGame(true);
+    }
   }
 
   playAgain() {
@@ -238,9 +338,6 @@ class TextrixApp {
 
       if (resetSeries) this.versus.resetSeries();
       else this.versus.resetMatch();
-
-      this.inputs[0].reset();
-      this.inputs[1].reset();
 
       const count = this.menuState.mode;
       this.boards = [];
@@ -278,22 +375,7 @@ class TextrixApp {
         this.boards.push(board);
       }
 
-      this.screen = 'playing';
-      this._setHover(null);
-      this.paused = false;
-      this.autoPaused = false;
-      this.musicInterruptedByBlur = false;
-      this.confirmQuit = false;
-      this.gameOverTimer = 0;
-      this.menuState.loading = false;
-      this.audio.setTempo(132);
-      this._resizeCanvas();
-
-      if (this.menuState.music && this.audio.musicEnabled) {
-        this.audio.playGameMusic();
-      } else {
-        this.audio.stopMusic();
-      }
+      this._enterPlaying();
       this._announce(`Started ${count === 1 ? '1 Player' : '2 Player Versus'} game in ${langPack.name}.`);
     } catch (err) {
       this.menuState.loading = false;
@@ -302,14 +384,42 @@ class TextrixApp {
     }
   }
 
-  _returnToMenu() {
-    this.screen = 'menu';
+  // Shows this.boards and lets them run
+  _enterPlaying() {
+    this.screen = 'playing';
+    this._setHover(null);
+    this.inputs[0].reset();
+    this.inputs[1].reset();
     this.paused = false;
     this.autoPaused = false;
     this.musicInterruptedByBlur = false;
     this.confirmQuit = false;
     this.gameOverTimer = 0;
+    this.menuState.loading = false;
+    this.audio.setTempo(132);
+    this._resizeCanvas();
+
     if (this.menuState.music && this.audio.musicEnabled) {
+      this.audio.playGameMusic();
+    } else {
+      this.audio.stopMusic();
+    }
+  }
+
+  _returnToMenu(playMusic = true) {
+    this.screen = 'menu';
+    if (this.tutorial) {
+      this.tutorial = null;
+      this.menuState.mode = this.menuState.offer2P ? this.afterTutorial.mode : 1;
+    }
+    this.paused = false;
+    this.autoPaused = false;
+    this.musicInterruptedByBlur = false;
+    this.confirmQuit = false;
+    this.gameOverTimer = 0;
+    if (!playMusic) {
+      // a game starts right away, with its own music
+    } else if (this.menuState.music && this.audio.musicEnabled) {
       this.audio.playMenuMusic({ pickRandom: true });
     } else {
       this.audio.stopMusic();
@@ -459,8 +569,6 @@ class TextrixApp {
       const cur = values.indexOf(m.music);
       const next = wrap ? (cur + dir + values.length) % values.length : Math.max(0, Math.min(values.length - 1, cur + dir));
       this._selectMenuValue(2, values[next]);
-    } else if (index === 3) {
-      this._selectMenuValue(3, 'start');
     }
   }
 
@@ -488,7 +596,19 @@ class TextrixApp {
 
     if (this.screen === 'menu') {
       this._ensureMenuMusic();
-      const rows = this.menuState.offer2P ? [0, 1, 2] : [1, 2];
+      if (this.menuState.ask) {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(code)) {
+          this.menuState.ask = this.menuState.ask === 'tutorial' ? 'play' : 'tutorial';
+          this.audio.playSfx('menuMove');
+        } else if (code === 'Enter') {
+          this._answerTutorialQuestion(this.menuState.ask === 'tutorial');
+        } else if (code === 'Escape') {
+          this.menuState.ask = null;
+          this.audio.playSfx('menuMove');
+        }
+        return;
+      }
+      const rows = this.menuState.offer2P ? [0, 1, 2, 3] : [1, 2, 3];
       const row = Math.max(0, rows.indexOf(this.menuState.cursor));
       if (code === 'ArrowUp') {
         this.menuState.cursor = rows[(row + rows.length - 1) % rows.length];
@@ -501,7 +621,8 @@ class TextrixApp {
       } else if (code === 'ArrowRight') {
         this._adjustMenuOption(this.menuState.cursor, 1, false);
       } else if (code === 'Enter') {
-        this.startFromMenu();
+        if (this.menuState.cursor === 3) this._startTutorial(false);
+        else this.startFromMenu();
       }
       return;
     }
@@ -524,7 +645,9 @@ class TextrixApp {
       return;
     }
     if (code === 'Escape') {
-      if (this._isRoundEnded()) {
+      if (this.tutorial) {
+        this._leaveTutorial(false);
+      } else if (this._isRoundEnded()) {
         this._returnToMenu();
       } else {
         if (!this.paused) {
@@ -548,6 +671,7 @@ class TextrixApp {
     }
 
     if (this.paused || this.autoPaused) return;
+    if (code === 'Enter' && this.continueTutorial()) return;
 
     if (this.menuState.mode === 1) {
       const b = this.boards[0];
@@ -622,7 +746,7 @@ class TextrixApp {
 
       inp.downHeld = Boolean(down);
 
-      if (flipBtn && !prev[2]) b.flipActivePiece();
+      if (flipBtn && !prev[2] && !this.continueTutorial()) b.flipActivePiece();
 
       this.prevPadButtons[p] = [left, right, flipBtn];
     }
@@ -732,7 +856,7 @@ class TextrixApp {
     }
     this.audio.setTempo(132 + Math.round((maxSpeed - 15) * 0.3));
 
-    if (this.menuState.mode === 1 && this.boards[0]) {
+    if (this.menuState.mode === 1 && this.boards[0] && !this.tutorial) {
       if (this.boards[0].score > this.menuState.highScore) {
         this.menuState.highScore = this.boards[0].score;
       }
@@ -746,6 +870,7 @@ class TextrixApp {
       paused: this.paused || this.autoPaused,
       confirmQuit: this.confirmQuit,
       musicOn: this.audio.musicEnabled,
+      tutorial: Boolean(this.tutorial),
     };
 
     if (this.screen === 'menu') {

@@ -8,6 +8,7 @@
  *   - tap: rotate
  *   In 2P, touches that start on the left half drive 1UP, the right half 2UP.
  * Menu: tap an option to pick it, tap outside the box to start.
+ * Tutorial: once a lesson is done, a tap goes on to the next one.
  * Round over: tap to play again, swipe up for the main menu.
  */
 
@@ -138,7 +139,7 @@ export class TouchControls {
         if (-dy > step * 2 && -dy > Math.abs(dx) * 1.5) g._returnToMenu();
         else if (isTap) g.playAgain();
       } else if (isTap && this._playable()) {
-        g.boards[s.player]?.flipActivePiece();
+        if (!g.continueTutorial()) g.boards[s.player]?.flipActivePiece();
       }
     }
   }
