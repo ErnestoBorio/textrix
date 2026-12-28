@@ -5,16 +5,18 @@
  * letters (and *) mark where the falling piece has to go, dots are empty.
  * `piece` is the falling piece, top letter first; it can only reach its place by moving
  * it, and by turning it once where the lesson is about that.
- * `goal` is the word that completes the lesson (the last one of a chain).
+ * `goal` is the word that completes the lesson (the last one of a chain). Pick blocks that
+ * allow no other word: making a real word and being told to try again is confusing
+ * (the engine tests try every placement).
  * Text lines hold 11 characters at most, and the font has no accented vowels.
  */
 
 const EN_LESSONS = [
   {
-    rows: ['...c....', '...a....', '...T....'],
-    piece: 'CA',
-    goal: 'CAT',
-    text: ['PUT "CA"', 'ON THE T'],
+    rows: ['...f....', '...o....', '...X....'],
+    piece: 'FO',
+    goal: 'FOX',
+    text: ['PUT "FO"', 'ON THE X'],
     keys: ['←→ MOVE', '↓ DROP'],
     touch: ['DRAG IT', 'SIDEWAYS,', 'THEN DOWN'],
     done: ['WORDS OF', '3 LETTERS', 'OR MORE', 'CLEAR'],
@@ -29,24 +31,24 @@ const EN_LESSONS = [
     done: ['WORDS READ', 'ACROSS', 'OR DOWN'],
   },
   {
-    rows: ['.HV.....', '.STarGD.'],
-    piece: 'RA',
-    goal: 'STAR',
-    text: ['4 LETTERS', 'OR MORE DO', 'EXTRA.', 'SPELL STAR'],
+    rows: ['.HV.....', '.WOrdGD.'],
+    piece: 'DR',
+    goal: 'WORD',
+    text: ['4 LETTERS', 'OR MORE DO', 'EXTRA.', 'SPELL WORD'],
     done: ['A BLAST!', 'THE BLOCKS', 'TOUCHING IT', 'GO TOO'],
   },
   {
-    rows: ['.GO*d...'],
-    piece: 'D*',
-    goal: 'GOLD',
-    text: ['YOUR PRIZE:', '* CAN BE', 'ANY LETTER.', 'SPELL GO*D'],
+    rows: ['.ST*r...'],
+    piece: 'R*',
+    goal: 'STAR',
+    text: ['YOUR PRIZE:', '* CAN BE', 'ANY LETTER.', 'SPELL ST*R'],
     done: ['* WORKS IN', 'WORDS OF', '4 LETTERS', 'OR MORE'],
   },
   {
-    rows: ['..PlA...', '..CaTY..'],
-    piece: 'LA',
+    rows: ['..PlA...', '..RuNY..'],
+    piece: 'LU',
     goal: 'PLAY',
-    text: ['SPELL CAT', 'AND WATCH', 'WHAT FALLS'],
+    text: ['SPELL RUN', 'AND WATCH', 'WHAT FALLS'],
     done: ['A CHAIN!', 'WORDS MADE', 'BY FALLING', 'SCORE MORE'],
   },
   {
@@ -57,10 +59,10 @@ const EN_LESSONS = [
 
 const ES_LESSONS = [
   {
-    rows: ['...s....', '...o....', '...L....'],
-    piece: 'SO',
-    goal: 'SOL',
-    text: ['PON "SO"', 'SOBRE LA L'],
+    rows: ['...l....', '...u....', '...Z....'],
+    piece: 'LU',
+    goal: 'LUZ',
+    text: ['PON "LU"', 'SOBRE LA Z'],
     keys: ['←→ MOVER', '↓ BAJAR'],
     touch: ['ARRASTRA', 'DE LADO Y', 'HACIA ABAJO'],
     done: ['SE BORRAN', 'PALABRAS DE', '3 LETRAS', 'O MAS'],
@@ -75,17 +77,17 @@ const ES_LESSONS = [
     done: ['SE LEEN', 'DE LADO O', 'HACIA ABAJO'],
   },
   {
-    rows: ['.HV.....', '.CAsaGD.'],
-    piece: 'AS',
-    goal: 'CASA',
-    text: ['4 LETRAS', 'O MAS HACEN', 'ALGO EXTRA.', 'FORMA CASA'],
+    rows: ['.HV.....', '.LUnaGD.'],
+    piece: 'AN',
+    goal: 'LUNA',
+    text: ['4 LETRAS', 'O MAS HACEN', 'ALGO EXTRA.', 'FORMA LUNA'],
     done: ['EXPLOTA!', 'Y SE LLEVA', 'LOS BLOQUES', 'QUE TOCA'],
   },
   {
-    rows: ['.GA*o...'],
-    piece: 'O*',
-    goal: 'GANO',
-    text: ['TU PREMIO:', '* PUEDE SER', 'CUALQUIER', 'LETRA.', 'FORMA GA*O'],
+    rows: ['.FL*r...'],
+    piece: 'R*',
+    goal: 'FLOR',
+    text: ['TU PREMIO:', '* PUEDE SER', 'CUALQUIER', 'LETRA.', 'FORMA FL*R'],
     done: ['* SIRVE EN', 'PALABRAS DE', '4 LETRAS', 'O MAS'],
   },
   {

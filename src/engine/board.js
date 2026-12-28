@@ -843,7 +843,7 @@ export class Board {
     if (this.state !== 'gameover') {
       // Only activate/deactivate danger & fire the siren once clears & cascades have settled
       if (this.state === 'playing') {
-        const inDanger = this.getHighestOccupiedRow() <= this.dangerRow + DANGER_ALERT_ROWS;
+        const inDanger = this.isDangerAlert();
         if (inDanger && !this.dangerActive) {
           this._emitSfx('danger');
         }

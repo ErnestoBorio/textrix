@@ -955,6 +955,7 @@ async function run() {
       };
       for (let n = 0; n < b.lessonCount; n++) {
         assert.equal(b.lessonIndex, n);
+        assert.equal(b.isDangerAlert(), n === b.lessonCount - 1, 'The danger line flashes in the last lesson only');
         const { lesson } = b;
         for (const touch of [false, true]) {
           for (const l of b.message(touch).lines) assert.ok(l.text.length <= 11, `"${l.text}" fits the playfield`);
@@ -994,6 +995,25 @@ async function run() {
         run(() => b.phase !== 'done');
       }
       assert.equal(b.phase, 'watch');
+
+      // Wherever the piece lands: if it makes any word at all, that completes the lesson
+      const spots = [[[0, 0], [0, 1]], [[1, 1], [0, 1]], [[0, 1], [0, 0]], [[0, 1], [1, 1]]];
+      for (let n = 0; n < b.lessonCount - 1; n++) {
+        for (const spot of spots) {
+          for (let x = 0; x < COLS; x++) {
+            b.startLesson(n);
+            const p = b.activePiece;
+            p.x = x;
+            p.cells = p.cells.map((c, i) => ({ ...c, dx: spot[i][0], dy: spot[i][1] }));
+            if (b._collidesAtPixel(p.x, p.y, p.cells)) continue;
+            p.y = b._findFloorPixelY(p.x, p.y, p.cells);
+            b._lockActivePiece();
+            for (let i = 0; i < 3000 && b.phase === 'try'; i++) b.update(DT);
+            assert.equal(b.phase, b.wordsMade.length ? 'done' : 'retry', `${lang} lesson ${n + 1}: ${b.wordsMade} is a word but not the goal`);
+          }
+        }
+      }
+      b.startLesson(b.lessonCount - 1);
       run(() => b.phase === 'ready');
       for (const touch of [false, true]) {
         for (const l of b.message(touch).lines) assert.ok(l.text.length <= 11, `"${l.text}" fits the playfield`);

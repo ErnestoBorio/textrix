@@ -84,6 +84,11 @@ export class TutorialBoard extends Board {
     if (this.callbacks.onPhase) this.callbacks.onPhase(this);
   }
 
+  // The last lesson is about the line, so it flashes as if the blocks were about to reach it
+  isDangerAlert() {
+    return this.phase === 'watch' || this.phase === 'ready' || super.isDangerAlert();
+  }
+
   // Lessons bring their own blocks and pieces
   _populateStartingRows() {}
   _fillNextQueue() {}
