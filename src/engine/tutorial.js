@@ -134,7 +134,7 @@ export class TutorialBoard extends Board {
   /** Text to show in the playfield: { y, lines: [{ text, color }] }. */
   message(touch) {
     const { content, lesson, phase } = this;
-    const lines = [{ text: `${content.step} ${this.lessonIndex + 1}/${this.lessonCount}`, color: '#6f87c7' }, { text: '' }];
+    const lines = [];
     const add = (texts, color) => texts.forEach((text) => lines.push({ text, color }));
 
     if (phase === 'retry') {
@@ -154,6 +154,6 @@ export class TutorialBoard extends Board {
       }
     }
     // The last lesson's text stays clear of the line coming down
-    return { y: phase === 'watch' || phase === 'ready' ? (LINE_LAST_ROW + 2) * TILE : 28, lines };
+    return { y: phase === 'watch' || phase === 'ready' ? (LINE_LAST_ROW + 3) * TILE : 40, lines };
   }
 }

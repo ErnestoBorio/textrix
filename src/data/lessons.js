@@ -60,7 +60,6 @@ const LESSONS = [
 export const TUTORIAL = {
   lang: 'en',
   lessons: LESSONS,
-  step: 'STEP',
   retry: 'TRY AGAIN',
   ready: 'READY?',
   readyKeys: 'ENTER: PLAY',
