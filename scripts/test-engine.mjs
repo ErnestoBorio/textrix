@@ -193,6 +193,47 @@ async function run() {
   }
   console.log('PASS: Maximal word matching & 4+ letter blast');
 
+  // 4a. Wildcards (*) withstand a blast, and fall if nothing is left underneath
+  {
+    const board = new Board(0, LANGUAGES.en, en.words);
+    board.grid = emptyGrid();
+    board.activePiece = null;
+    'FIST'.split('').forEach((ch, i) => { board.grid[19][1 + i] = makeCell(ch, 'I'); });
+    board.grid[18][2] = makeCell('Q', 'J'); // blasted, so the * above it loses its support
+    board.grid[17][2] = makeCell('*', 'S', 'wildcard');
+    board.grid[18][4] = makeCell('*', 'O', 'wildcard'); // right on top of the word
+    board.grid[19][0] = makeCell('*', 'Z', 'wildcard'); // beside the word, on the floor
+    board.grid[19][5] = makeCell('X', 'J'); // blasted
+    board.cascadeChain = 1;
+    board._evaluateAfterChange(new Set(['19,4']));
+    assert.equal(board.recentWords[0].word, 'FIST');
+    assert.deepEqual([...board.pendingClear.blastSet].sort(), ['18,2', '19,5'], 'Only the normal neighbors are blasted');
+    for (let t = 0; t < 40 && board.state !== 'playing'; t++) board.update(0.05);
+    const left = [];
+    board.grid.forEach((row, r) => row.forEach((cell, c) => { if (cell) left.push(`${cell.letter}${cell.colorId}@${r},${c}`); }));
+    assert.deepEqual(left, ['*Z@19,0', '*S@19,2', '*O@19,4'], 'Every * survives and lands on the floor');
+
+    // One that still has a block underneath stays where it is
+    const g = emptyGrid();
+    'FIST'.split('').forEach((ch, i) => { g[17][1 + i] = makeCell(ch, 'I'); });
+    g[19][0] = makeCell('Q', 'J');
+    g[18][0] = makeCell('*', 'S', 'wildcard');
+    for (let c = 1; c <= 4; c++) for (const r of [18, 19]) g[r][c] = makeCell('Q', 'J');
+    board.grid = g;
+    board.activePiece = null;
+    board.cascadeChain = 1;
+    board._evaluateAfterChange(new Set(['17,4']));
+    for (let t = 0; t < 40 && board.state !== 'playing'; t++) board.update(0.05);
+    assert.equal(board.grid[18][0]?.letter, '*', 'A supported * does not move');
+
+    // A * that is a letter of the word is still used up
+    const used = emptyGrid();
+    ['F', '*', 'S', 'T'].forEach((ch, i) => { used[19][1 + i] = makeCell(ch, 'I', ch === '*' ? 'wildcard' : 'normal'); });
+    const res = evaluateBoard(used, new Set(['19,4']), en.words, LANGUAGES.en, 1, 1);
+    assert.equal(res.clearSet.has('19,2'), true, 'A * spent in the word clears with it');
+  }
+  console.log('PASS: Wildcards (*) withstand blasts and fall when unsupported');
+
   // 4b. Same-color word bonus (4+ letters only) and flat 3-letter scoring
   {
     let g = emptyGrid();

@@ -265,7 +265,8 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
       }
     }
 
-    // 4+ letter perk: blast all 8 neighbors (orthogonal + diagonal)
+    // 4+ letter perk: blast all 8 neighbors (orthogonal + diagonal), except wildcards (*):
+    // those withstand it and fall if they're left with nothing underneath
     if (m.length >= 4) {
       badges.push('BLAST!');
       const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -273,7 +274,7 @@ export function evaluateBoard(grid, activeCells, dictSet, langPack, level, casca
         for (const [dr, dc] of dirs) {
           const nr = pos.r + dr;
           const nc = pos.c + dc;
-          if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && grid[nr][nc]) {
+          if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && grid[nr][nc] && grid[nr][nc].letter !== '*') {
             const nk = cellKey(nr, nc);
             if (!wordCellSet.has(nk)) {
               blastSet.add(nk);
