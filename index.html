@@ -52,6 +52,11 @@ body {
   display: block;
   background: #000000;
   outline: none;
+  touch-action: none; /* swipes control the game, not the page */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #game-canvas:focus-visible {
@@ -127,6 +132,14 @@ const CANVAS_1P_W = 320;
 const CANVAS_1P_H = 240;
 const CANVAS_2P_W = 388;
 const CANVAS_2P_H = 240;
+// Upright (portrait) layouts: fixed width, height follows the screen within these limits
+const PORTRAIT_W = 160;
+const PORTRAIT_MIN_H = 266;
+const PORTRAIT_MAX_H = 352;
+const PORTRAIT_MENU_W = 236;
+const PORTRAIT_MENU_MIN_H = 320;
+const PORTRAIT_MENU_MAX_H = 520;
+const MIN_2P_SCALE = 1.5;            // 2P is offered in portrait only if the frame gets at least this many CSS px per pixel
 
 // Physics & input timing (seconds / logical pixels per second)
 const BASE_FALL_SPEED = 15;          // Level 1 steady fall speed (px/s)
@@ -187,6 +200,7 @@ const WORDS_PER_LEVEL = 10;          // Words matched per level-up
 
 
 const STORAGE_KEY = 'textrix_highscores_v1';
+const TUTORIAL_KEY = 'textrix_tutorial_v1';
 
 __exp.TILE = TILE;
 __exp.UI_TILE = UI_TILE;
@@ -206,6 +220,13 @@ __exp.CANVAS_1P_W = CANVAS_1P_W;
 __exp.CANVAS_1P_H = CANVAS_1P_H;
 __exp.CANVAS_2P_W = CANVAS_2P_W;
 __exp.CANVAS_2P_H = CANVAS_2P_H;
+__exp.PORTRAIT_W = PORTRAIT_W;
+__exp.PORTRAIT_MIN_H = PORTRAIT_MIN_H;
+__exp.PORTRAIT_MAX_H = PORTRAIT_MAX_H;
+__exp.PORTRAIT_MENU_W = PORTRAIT_MENU_W;
+__exp.PORTRAIT_MENU_MIN_H = PORTRAIT_MENU_MIN_H;
+__exp.PORTRAIT_MENU_MAX_H = PORTRAIT_MENU_MAX_H;
+__exp.MIN_2P_SCALE = MIN_2P_SCALE;
 __exp.BASE_FALL_SPEED = BASE_FALL_SPEED;
 __exp.FALL_SPEED_PER_LEVEL = FALL_SPEED_PER_LEVEL;
 __exp.FALL_SPEED_PER_SEC = FALL_SPEED_PER_SEC;
@@ -239,6 +260,7 @@ __exp.MULT_SAME_COLOR = MULT_SAME_COLOR;
 __exp.MULT_CROSSWORD = MULT_CROSSWORD;
 __exp.WORDS_PER_LEVEL = WORDS_PER_LEVEL;
 __exp.STORAGE_KEY = STORAGE_KEY;
+__exp.TUTORIAL_KEY = TUTORIAL_KEY;
 
 };
 __mods["data/generated-dicts.js"] = function (__exp, __req) {
@@ -415,14 +437,88 @@ const LANGUAGES = {
   },
 };
 
-const LANGUAGE_ORDER = Object.keys(LANGUAGES);
-
-// Languages that can be picked in the menu; the rest show greyed out.
+// Languages shown in the menu; the rest are kept in the data but hidden.
 const ENABLED_LANGUAGES = ['en', 'es'];
 
 __exp.LANGUAGES = LANGUAGES;
-__exp.LANGUAGE_ORDER = LANGUAGE_ORDER;
 __exp.ENABLED_LANGUAGES = ENABLED_LANGUAGES;
+
+};
+__mods["data/lessons.js"] = function (__exp, __req) {
+/**
+ * Tutorial content. It's in English, words included, whatever language the game is set to.
+ *
+ * `rows` are the bottom rows of the board: capitals are blocks already there, lowercase
+ * letters (and *) mark where the falling piece has to go, dots are empty.
+ * `piece` is the falling piece, top letter first; it can only reach its place by moving
+ * it, and by turning it once where the lesson is about that.
+ * `goal` is the word that completes the lesson (the last one of a chain). Pick blocks that
+ * allow no other word: making a real word and being told to try again is confusing
+ * (the engine tests try every placement).
+ * Text lines hold 11 characters at most.
+ */
+
+const LESSONS = [
+  {
+    rows: ['...f....', '...o....', '...X....'],
+    piece: 'FO',
+    goal: 'FOX',
+    text: ['PUT "FO"', 'ON THE X'],
+    keys: ['←→ MOVE', '↓ DROP'],
+    touch: ['DRAG IT', 'SIDEWAYS,', 'THEN DOWN'],
+    done: ['WORDS OF', '3 LETTERS', 'OR MORE', 'CLEAR'],
+  },
+  {
+    rows: ['..Sun...'],
+    piece: 'NU',
+    goal: 'SUN',
+    text: ['TURN IT TO', 'SPELL SUN'],
+    keys: ['↑ TURN'],
+    touch: ['TAP: TURN'],
+    done: ['WORDS READ', 'ACROSS', 'OR DOWN'],
+  },
+  {
+    rows: ['.HV.....', '.WOrdGD.'],
+    piece: 'DR',
+    goal: 'WORD',
+    text: ['4 LETTERS', 'OR MORE DO', 'EXTRA.', 'SPELL WORD'],
+    done: ['A BLAST!', 'THE BLOCKS', 'TOUCHING IT', 'GO TOO'],
+  },
+  {
+    rows: ['.ST*r...'],
+    piece: 'R*',
+    goal: 'STAR',
+    text: ['YOUR PRIZE:', '* CAN BE', 'ANY LETTER.', 'SPELL ST*R'],
+    done: ['* WORKS IN', 'WORDS OF', '4 LETTERS', 'OR MORE'],
+  },
+  {
+    rows: ['..PlA...', '..RuNY..'],
+    piece: 'LU',
+    goal: 'PLAY',
+    text: ['SPELL RUN', 'AND WATCH', 'WHAT FALLS'],
+    done: ['A CHAIN!', 'WORDS MADE', 'BY FALLING', 'SCORE MORE'],
+  },
+  {
+    rows: ['..B.....', '..K.R...', '.NGDV...', 'TPLCMF..'],
+    text: ['STAY UNDER', 'THE LINE.', 'IT COMES', 'DOWN AS', 'YOU PLAY'],
+  },
+];
+
+const TUTORIAL = {
+  lang: 'en',
+  lessons: LESSONS,
+  retry: 'TRY AGAIN',
+  ready: 'READY?',
+  readyKeys: 'ENTER: PLAY',
+  readyTouch: 'TAP TO PLAY',
+  skip: 'SKIP',
+  menuLabel: 'HOW TO PLAY',
+  ask: 'NEW HERE?',
+  askTutorial: 'TUTORIAL',
+  askPlay: 'JUST PLAY',
+};
+
+__exp.TUTORIAL = TUTORIAL;
 
 };
 __mods["engine/dictionary.js"] = function (__exp, __req) {
@@ -1697,6 +1793,25 @@ class Board {
     this._queueGameOverWipe();
   }
 
+  _makeActivePiece(next, x, y) {
+    return {
+      type: next.type,
+      size: next.size,
+      rotation: 0,
+      x,
+      y,
+      cells: next.cells,
+      isCursed: next.isCursed,
+      grounded: false,
+      lockTimer: 0,
+      lockResets: 0,
+      softDropHoldTime: 0,
+      rotAnim: 0,
+      rotFromOffsets: null,
+      landShake: 0,
+    };
+  }
+
   _spawnPiece(animateQueue = true) {
     if (this.pendingGarbage > 0) {
       const count = Math.min(this.pendingGarbage, 4);
@@ -1723,22 +1838,7 @@ class Board {
 
     this.piecesSpawned++;
 
-    this.activePiece = {
-      type: next.type,
-      size: next.size,
-      rotation: 0,
-      x: spawnX,
-      y: spawnY,
-      cells: next.cells,
-      isCursed: next.isCursed,
-      grounded: false,
-      lockTimer: 0,
-      lockResets: 0,
-      softDropHoldTime: 0,
-      rotAnim: 0,
-      rotFromOffsets: null,
-      landShake: 0,
-    };
+    this.activePiece = this._makeActivePiece(next, spawnX, spawnY);
 
     if (next.isCursed) {
       this.incomingCurseNotice = 1.6;
@@ -2224,7 +2324,7 @@ class Board {
     if (this.state !== 'gameover') {
       // Only activate/deactivate danger & fire the siren once clears & cascades have settled
       if (this.state === 'playing') {
-        const inDanger = this.getHighestOccupiedRow() <= this.dangerRow + DANGER_ALERT_ROWS;
+        const inDanger = this.isDangerAlert();
         if (inDanger && !this.dangerActive) {
           this._emitSfx('danger');
         }
@@ -2358,6 +2458,169 @@ class Board {
 }
 
 __exp.Board = Board;
+
+};
+__mods["engine/tutorial.js"] = function (__exp, __req) {
+const { ROWS, COLS, TILE, DANGER_START_ROW, HINT_DELAY } = __req("config.js");
+const { PIECE_TYPES } = __req("data/palettes.js");
+const { TUTORIAL } = __req("data/lessons.js");
+const { Board } = __req("engine/board.js");
+const DONE_TIME = 3.6;        // seconds the "what you just learned" text stays before the next lesson
+const RETRY_TIME = 1.3;
+const MIN_READ_TIME = 0.5;    // a key or tap can't skip a text sooner than this
+const LINE_STEP_TIME = 0.9;   // last lesson: the danger line moves down one row this often...
+const LINE_LAST_ROW = 4;      // ...until this row
+
+/**
+ * A 1P board that plays fixed lessons (data/lessons.js) instead of a game: each one sets up
+ * a few blocks and a single piece. Falling, matching, blasts and chains are the real ones.
+ *
+ * phase: 'try'   the piece is falling, or what it caused is still going on
+ *        'done'  goal word made, showing what it teaches
+ *        'retry' landed somewhere else, the lesson starts over
+ *        'watch' last lesson: the danger line comes down, nothing to do
+ *        'ready' all lessons over, waiting for the player
+ */
+class TutorialBoard extends Board {
+  constructor(langPack, dictSet, callbacks = {}) {
+    super(0, langPack, dictSet, callbacks);
+    this.content = TUTORIAL;
+    this.callbacks = {
+      ...callbacks,
+      onMatch: (index, summary) => {
+        this.wordsMade.push(...summary.words.map((w) => w.word));
+        this.score = 0; // practice: the popups show the points, but nothing adds up
+        if (callbacks.onMatch) callbacks.onMatch(index, summary);
+      },
+    };
+    this.startLesson(0);
+  }
+
+  get lessonCount() {
+    return this.content.lessons.length;
+  }
+
+  startLesson(index) {
+    this.lesson = null; // reset() fills the board through the overrides below
+    this.reset();
+    this.lessonIndex = index;
+    this.lesson = this.content.lessons[index];
+    this.wordsMade = [];
+
+    // Neighbors never share a color, so no lesson gets a color bonus it doesn't explain
+    let blocks = 0;
+    const nextColor = () => PIECE_TYPES[blocks++ % PIECE_TYPES.length];
+    const target = [];
+    this.lesson.rows.forEach((row, i) => {
+      const r = ROWS - this.lesson.rows.length + i;
+      [...row].forEach((ch, c) => {
+        if (ch === '.') return;
+        if (ch === '*' || ch !== ch.toUpperCase()) {
+          target.push({ r, c, empty: true, letter: ch.toUpperCase() });
+        } else {
+          this.grid[r][c] = { letter: ch, colorId: nextColor(), type: 'normal', cursed: false };
+        }
+      });
+    });
+
+    if (!this.lesson.piece) {
+      this._setPhase('watch');
+      return;
+    }
+    const cells = [...this.lesson.piece].map((letter, i) => ({
+      dx: 0,
+      dy: i,
+      letter,
+      colorId: nextColor(),
+      wildcard: letter === '*',
+      cursed: false,
+    }));
+    this.activePiece = this._makeActivePiece({ type: cells[0].colorId, size: 2, isCursed: false, cells }, COLS / 2, 0);
+    this.hint = { word: this.lesson.goal, cells: target, age: HINT_DELAY };
+    this._setPhase('try');
+  }
+
+  _setPhase(phase) {
+    this.phase = phase;
+    this.phaseTime = 0;
+    if (this.callbacks.onPhase) this.callbacks.onPhase(this);
+  }
+
+  // The last lesson is about the line, so it flashes as if the blocks were about to reach it
+  isDangerAlert() {
+    return this.phase === 'watch' || this.phase === 'ready' || super.isDangerAlert();
+  }
+
+  // Lessons bring their own blocks and pieces
+  _populateStartingRows() {}
+  _fillNextQueue() {}
+
+  // The board asks for a new piece once the last one and everything it set off have settled
+  _spawnPiece() {
+    if (!this.lesson) return;
+    const made = this.wordsMade.includes(this.lesson.goal);
+    if (!made) this._emitSfx('invalid');
+    this._setPhase(made ? 'done' : 'retry');
+  }
+
+  update(dt) {
+    super.update(dt);
+    this.phaseTime += dt;
+    if (this.phase === 'done' && this.phaseTime >= DONE_TIME) {
+      this.startLesson(this.lessonIndex + 1);
+    } else if (this.phase === 'retry' && this.phaseTime >= RETRY_TIME) {
+      this.startLesson(this.lessonIndex);
+    } else if (this.phase === 'watch') {
+      const row = Math.min(LINE_LAST_ROW, DANGER_START_ROW + Math.floor(this.phaseTime / LINE_STEP_TIME));
+      if (row > this.dangerRow) {
+        this.dangerRow = row;
+        this.shakeTimer = 0.16;
+        this._emitSfx('garbage');
+      }
+      if (this.phaseTime >= (LINE_LAST_ROW - DANGER_START_ROW + 1.5) * LINE_STEP_TIME) this._setPhase('ready');
+    }
+  }
+
+  /**
+   * The player pressed a key or tapped to go on. Returns 'finished' at the very end,
+   * true if that was taken, false if it means something else right now (like a turn).
+   */
+  advance() {
+    if (this.phase === 'try') return false;
+    if (this.phaseTime < MIN_READ_TIME) return true;
+    if (this.phase === 'ready') return 'finished';
+    if (this.phase === 'done') this.startLesson(this.lessonIndex + 1);
+    return true;
+  }
+
+  /** Text to show in the playfield: { y, lines: [{ text, color }] }. */
+  message(touch) {
+    const { content, lesson, phase } = this;
+    const lines = [];
+    const add = (texts, color) => texts.forEach((text) => lines.push({ text, color }));
+
+    if (phase === 'retry') {
+      add([content.retry], '#ff8c5c');
+    } else if (phase === 'done') {
+      add(lesson.done, '#a8ff78');
+    } else if (phase === 'ready') {
+      add(lesson.text.slice(0, 2), '#ffe066');
+      add([''], '');
+      add([content.ready, touch ? content.readyTouch : content.readyKeys], '#a8ff78');
+    } else {
+      add(lesson.text, '#ffe066');
+      const controls = touch ? lesson.touch : lesson.keys;
+      if (controls) {
+        add([''], '');
+        add(controls, '#d2dcf5');
+      }
+    }
+    // The last lesson's text stays clear of the line coming down
+    return { y: phase === 'watch' || phase === 'ready' ? (LINE_LAST_ROW + 3) * TILE : 40, lines };
+  }
+}
+
+__exp.TutorialBoard = TutorialBoard;
 
 };
 __mods["engine/versus.js"] = function (__exp, __req) {
@@ -2931,7 +3194,7 @@ class SpriteBank {
   }
 }
 
-// Crisp 11x7 pixel-art flags for the 4 language buttons (British, Spain, Brazil, France)
+// Crisp 11x7 pixel-art flags for the language buttons (British, Spain, Brazil, France)
 const FLAG_PIXEL_ART = {
   en: {
     palette: { B: '#012169', W: '#ffffff', R: '#c8102e' },
@@ -3026,18 +3289,20 @@ __exp.drawLanguageFlag = drawLanguageFlag;
 
 };
 __mods["version.js"] = function (__exp, __req) {
-const VERSION = 'v1.1';
+const VERSION = 'v1.2';
 
 __exp.VERSION = VERSION;
 
 };
 __mods["render/renderer.js"] = function (__exp, __req) {
-const { TILE, UI_TILE, COLS, ROWS, BOARD_W, BOARD_H, CANVAS_1P_W, CANVAS_1P_H, CANVAS_2P_W, CANVAS_2P_H, NEXT_QUEUE_SIZE, HINT_DELAY } = __req("config.js");
+const { TILE, UI_TILE, COLS, ROWS, BOARD_W, BOARD_H, CANVAS_1P_W, CANVAS_1P_H, CANVAS_2P_W, CANVAS_2P_H, PORTRAIT_W, PORTRAIT_MIN_H, PORTRAIT_MAX_H, PORTRAIT_MENU_W, PORTRAIT_MENU_MIN_H, PORTRAIT_MENU_MAX_H, NEXT_QUEUE_SIZE, HINT_DELAY } = __req("config.js");
 const { PIECE_TYPES } = __req("data/palettes.js");
-const { LANGUAGES, LANGUAGE_ORDER, ENABLED_LANGUAGES } = __req("data/languages.js");
+const { LANGUAGES, ENABLED_LANGUAGES } = __req("data/languages.js");
+const { TUTORIAL } = __req("data/lessons.js");
 const { SpriteBank, DANGER_BAR, drawGlyph7x7, drawText, drawMicroText, drawLanguageFlag } = __req("render/sprites.js");
 const { VERSION } = __req("version.js");
 const LOGO_WORD = 'TEXTRIX';
+const MENU_URL = 'https://drean64.itch.io';
 const DANGER_TAPE = `DANGER${DANGER_BAR}${DANGER_BAR}${DANGER_BAR}`;
 
 // Scarce menu-background Easter egg words (strictly <= 5 chars) that drift in
@@ -3063,6 +3328,13 @@ class Renderer {
     this.sprites = new SpriteBank();
     this.time = 0;
 
+    // Set by the app: free screen area in CSS px, and whether the player is using touch
+    this.viewport = { w: CANVAS_1P_W, h: CANVAS_1P_H };
+    this.touch = false;
+    // Tappable/clickable areas of the last drawn frame, in frame px: { id, x, y, w, h, ... }
+    this.hitAreas = [];
+    this.menuSize = { w: CANVAS_1P_W, h: CANVAS_1P_H };
+
     // Animated decorative blocks for title screen (placed in non-overlapping columns initially)
     this.menuFloaters = Array.from({ length: 14 }, (_, i) => ({
       x: 8 + i * 22 + Math.floor(Math.random() * 6),
@@ -3079,7 +3351,6 @@ class Renderer {
 
     // Cached random full-board decoy letters shown while paused (prevents peeking/studying)
     this.pauseDecoys = new Map();
-    this.menuUrlRect = { x: 70, y: 215, w: 180, h: 13, url: 'https://drean64.itch.io' };
     this.menuUrlHover = false;
   }
 
@@ -3096,6 +3367,35 @@ class Renderer {
       this.pauseDecoys.set(key, grid);
     }
     return grid;
+  }
+
+  /** Upright windows get the portrait layouts (menu and 1P). */
+  isPortrait() {
+    return this.viewport.h > this.viewport.w;
+  }
+
+  // Portrait frames have a fixed width; the height follows the screen's shape within limits
+  _portraitHeight(w, minH, maxH) {
+    return Math.max(minH, Math.min(maxH, Math.floor(w * this.viewport.h / this.viewport.w)));
+  }
+
+  _addHit(id, x, y, w, h, extra = null) {
+    this.hitAreas.push({ id, x, y, w, h, ...extra });
+  }
+
+  /** Topmost hit area at a frame position, or null. */
+  hitAt(x, y) {
+    for (let i = this.hitAreas.length - 1; i >= 0; i--) {
+      const a = this.hitAreas[i];
+      if (x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h) return a;
+    }
+    return null;
+  }
+
+  _drawButton(id, label, x, y, w, h, color = '#d2dcf5') {
+    this._drawPanel(x, y, w, h, '#4a70a8', '#1b2a4a');
+    drawText(this.ctx, label, x + w / 2, y + Math.floor((h - 8) / 2), color, 'center', '#000000');
+    this._addHit(id, x, y, w, h);
   }
 
   setLogicalSize(w, h) {
@@ -3190,6 +3490,12 @@ class Renderer {
       this._drawDangerLine(board, ox, oy);
     }
 
+    // Tutorial text, behind the blocks and the falling piece
+    if (board.message) {
+      const { y, lines } = board.message(this.touch);
+      this._drawGridLines(ox + BOARD_W / 2, lines.map((l, i) => ({ ...l, y: oy + y + i * 11 })));
+    }
+
     const isGameOverFlash = board.state === 'gameover' && !board.gameOverCleared && board.gameOverClearSet;
     const flashPhase = (board.state === 'clearing' || isGameOverFlash) && Math.floor(this.time * 18) % 2 === 0;
     // Only the matched words' letters flash; blasted neighbors and broken rocks just burst when the clear lands
@@ -3250,6 +3556,14 @@ class Renderer {
           { ...endLines[0], y: oy + 100 },
           { ...endLines[1], y: oy + 112 },
         ]);
+      } else if (this.touch) {
+        this._drawGridLines(cx, [
+          { text: 'GAME OVER', color: '#ff5c6c', y: oy + 78 },
+          { text: 'TAP', color: '#a8ff78', y: oy + 102 },
+          { text: 'TO RETRY', color: '#ffffff', y: oy + 112 },
+          { text: 'SWIPE UP', color: '#5ce1f6', y: oy + 130 },
+          { text: 'FOR MENU', color: '#ffffff', y: oy + 140 },
+        ]);
       } else {
         this._drawGridLines(cx, [
           { text: 'GAME OVER', color: '#ff5c6c', y: oy + 78 },
@@ -3267,7 +3581,9 @@ class Renderer {
     const ctx = this.ctx;
     ctx.save();
     ctx.globalAlpha = 0.7 + 0.3 * Math.sin(hint.age * 6);
-    for (const { r, c, empty } of hint.cells) {
+    for (const { r, c, empty, letter } of hint.cells) {
+      // The tutorial also shows which letter goes where
+      if (letter) drawGlyph7x7(ctx, letter, ox + c * TILE + 2, oy + r * TILE + 2, '#8c8250');
       ctx.fillStyle = empty ? '#ffe066' : '#ffffff'; // yellow would vanish on a yellow block
       const x = ox + c * TILE;
       const y = oy + r * TILE;
@@ -3620,7 +3936,7 @@ class Renderer {
 
     const avgStep = 14;
     const totalApproxW = letters.length * avgStep;
-    const maxStartX = Math.max(14, CANVAS_1P_W - totalApproxW - 14);
+    const maxStartX = Math.max(14, this.menuSize.w - totalApproxW - 14);
     const baseVy = 12 + Math.random() * 4;
 
     // Try a few horizontal start positions to avoid spawning on top of existing blocks
@@ -3659,9 +3975,28 @@ class Renderer {
 
   renderMenu(dt, menuState) {
     this.time += dt;
-    this.setLogicalSize(CANVAS_1P_W, CANVAS_1P_H);
+    this.hitAreas = [];
+    const portrait = this.isPortrait();
+    const W = portrait ? PORTRAIT_MENU_W : CANVAS_1P_W;
+    const H = portrait ? this._portraitHeight(W, PORTRAIT_MENU_MIN_H, PORTRAIT_MENU_MAX_H) : CANVAS_1P_H;
+    if (W !== this.menuSize.w || H !== this.menuSize.h) {
+      // Screen turned or resized: spread the background blocks over the new frame
+      for (const b of [...this.menuFloaters, ...this.menuEasterBlocks]) {
+        b.x = Math.min(W - TILE - 2, b.x * W / this.menuSize.w);
+        b.y = b.y * H / this.menuSize.h;
+      }
+      this.menuSize = { w: W, h: H };
+    }
+    this.setLogicalSize(W, H);
     const ctx = this.ctx;
-    this._drawTiledBackground(CANVAS_1P_W, CANVAS_1P_H);
+    this._drawTiledBackground(W, H);
+
+    // Vertical positions; in portrait the spare height goes around the content
+    const top = portrait ? Math.floor((H - PORTRAIT_MENU_MIN_H) * 0.4) : 0;
+    const logoY = portrait ? top + 24 : 15;
+    const boxY = portrait ? top + 72 : 56;
+    const rowH = portrait ? 34 : 24;
+    const pillH = portrait ? 26 : 17;
 
     // Scarce Easter-egg word spawner
     if (this.menuEasterBlocks.length === 0) {
@@ -3675,11 +4010,11 @@ class Renderer {
     // Advance ambient blocks & Easter-egg word blocks
     for (const f of this.menuFloaters) {
       f.y += f.vy * dt;
-      if (f.y > CANVAS_1P_H + 4) {
-        let newX = 8 + Math.floor(Math.random() * (CANVAS_1P_W - TILE - 16));
+      if (f.y > H + 4) {
+        let newX = 8 + Math.floor(Math.random() * (W - TILE - 16));
         const newY = -TILE - 2;
         for (let attempt = 0; attempt < 20; attempt++) {
-          const candX = 8 + Math.floor(Math.random() * (CANVAS_1P_W - TILE - 16));
+          const candX = 8 + Math.floor(Math.random() * (W - TILE - 16));
           if (!this._hasMenuOverlap(candX, newY, f)) {
             newX = candX;
             break;
@@ -3696,7 +4031,7 @@ class Renderer {
     for (let i = this.menuEasterBlocks.length - 1; i >= 0; i--) {
       const eb = this.menuEasterBlocks[i];
       eb.y += eb.vy * dt;
-      if (eb.y > CANVAS_1P_H + 4) {
+      if (eb.y > H + 4) {
         this.menuEasterBlocks.splice(i, 1);
       }
     }
@@ -3731,13 +4066,13 @@ class Renderer {
     const tileGap = 4;
     const tileStep = tileSz + tileGap;
     const logoTotalW = tileCount * tileStep - tileGap;
-    const logoStartX = Math.floor((CANVAS_1P_W - logoTotalW) / 2);
+    const logoStartX = Math.floor((W - logoTotalW) / 2);
     const strip = this.sprites.titleStrip;
     const stripReady = strip && strip.complete && strip.naturalWidth > 0;
     for (let i = 0; i < tileCount; i++) {
       const bob = Math.round(Math.sin(this.time * 6.2 - i * 0.75) * 3);
       const lx = logoStartX + i * tileStep;
-      const ly = 15 + bob;
+      const ly = logoY + bob;
       // Pixel-rounded drop shadow matching the tile silhouette
       ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
       ctx.fillRect(lx + 4, ly + 2, tileSz - 4, tileSz);
@@ -3751,10 +4086,7 @@ class Renderer {
       }
     }
 
-    // Menu box: 3 option lines (x=36..284, y=56..137)
-    this._drawPanel(36, 56, 248, 81, '#3b4e82', 'rgba(10, 14, 26, 0.92)');
-
-    const optionRows = [
+    const allRows = [
       {
         index: 0,
         id: 'mode',
@@ -3768,11 +4100,10 @@ class Renderer {
         index: 1,
         id: 'lang',
         current: menuState.lang,
-        options: LANGUAGE_ORDER.map((code) => ({
+        options: ENABLED_LANGUAGES.map((code) => ({
           label: LANGUAGES[code].shortName,
           value: code,
           flag: code,
-          disabled: !ENABLED_LANGUAGES.includes(code),
         })),
       },
       {
@@ -3784,22 +4115,41 @@ class Renderer {
           { label: 'SILENCE', value: false },
         ],
       },
+      {
+        index: 3,
+        id: 'tutorial',
+        current: null, // a button, not a setting
+        options: [{ label: TUTORIAL.menuLabel, value: 'tutorial' }],
+      },
     ];
 
-    const optAreaX = 56;
-    const optAreaW = 212;
-    const optGap = 12;
+    // Two boards don't fit on an upright phone, so the players row is left out there
+    const optionRows = allRows.filter((row) => row.id !== 'mode' || menuState.offer2P);
+
+    // Menu box, one line per option row
+    const boxX = portrait ? 8 : 36;
+    const boxW = W - boxX * 2;
+    const boxH = 16 + (optionRows.length - 1) * rowH + pillH;
+    this._drawPanel(boxX, boxY, boxW, boxH, '#3b4e82', 'rgba(10, 14, 26, 0.92)');
+    this._addHit('box', boxX, boxY, boxW, boxH); // taps between options do nothing
+
+    const showCursor = !this.touch; // the arrow only makes sense with a keyboard
+    const roomy = showCursor && !portrait;
+    const optAreaX = boxX + (roomy ? 20 : (showCursor ? 18 : 8));
+    const optAreaW = boxW - (optAreaX - boxX) - (roomy ? 16 : 8);
+    const optGap = roomy ? 12 : 8;
 
     for (let r = 0; r < optionRows.length; r++) {
       const row = optionRows[r];
-      const py = 64 + r * 24;
-      const ph = 17;
-      const focused = menuState.cursor === r;
+      const py = boxY + 8 + r * rowH;
+      const ph = pillH;
+      const textY = py + Math.floor((ph - 7) / 2);
+      const focused = showCursor && menuState.cursor === row.index;
 
       if (focused) {
         ctx.fillStyle = 'rgba(30, 44, 82, 0.65)';
-        ctx.fillRect(40, py - 2, 240, ph + 4);
-        drawText(ctx, '→', 43, py + 5, '#5ce1f6', 'left', '#000000');
+        ctx.fillRect(boxX + 4, py - 2, boxW - 8, ph + 4);
+        drawText(ctx, '→', boxX + 7, textY, '#5ce1f6', 'left', '#000000');
       }
 
       const count = row.options.length;
@@ -3809,7 +4159,8 @@ class Renderer {
       for (let oi = 0; oi < count; oi++) {
         const opt = row.options[oi];
         const px = optAreaX + oi * (pillW + rowGap);
-        const isSelected = row.current === opt.value;
+        const isButton = row.id === 'tutorial';
+        const isSelected = row.current === opt.value || (isButton && focused);
 
         let fill = '#0d1222';
         let border = '#1c2642';
@@ -3823,15 +4174,13 @@ class Renderer {
           fill = '#1b355c';
           border = '#4a70a8';
           textCol = '#ffffff';
+        } else if (isButton) {
+          border = '#32416b';
+          textCol = '#a8bce8';
         } else if (focused) {
           fill = '#10172b';
           border = '#27355c';
           textCol = '#8ca0cc';
-        }
-        if (opt.disabled) {
-          fill = '#0a0e1a';
-          border = '#151c30';
-          textCol = '#2e3850';
         }
 
         ctx.fillStyle = fill;
@@ -3841,15 +4190,20 @@ class Renderer {
         ctx.fillRect(px, py + ph - 1, pillW, 1);
         ctx.fillRect(px, py, 1, ph);
         ctx.fillRect(px + pillW - 1, py, 1, ph);
+        // Reaches halfway to the next row, so options are easy to hit with a finger
+        const reach = Math.floor((rowH - ph) / 2);
+        this._addHit('option', px, py - reach, pillW, ph + reach * 2, { row: row.index, value: opt.value });
 
         if (opt.flag) {
-          const flagAlpha = opt.disabled ? 0.2 : (isSelected ? 1 : (focused ? 0.85 : 0.62));
-          drawLanguageFlag(ctx, opt.flag, px + 7, py + 5, flagAlpha);
+          const flagAlpha = isSelected ? 1 : (focused ? 0.85 : 0.62);
+          // Flag (11px), 3px gap and label, centered together
+          const flagX = px + Math.floor((pillW - 14 - opt.label.length * 8) / 2);
+          drawLanguageFlag(ctx, opt.flag, flagX, textY, flagAlpha);
           drawText(
             ctx,
             opt.label,
-            px + 21,
-            py + 5,
+            flagX + 14,
+            textY,
             textCol,
             'left',
             isSelected ? '#000000' : null
@@ -3859,7 +4213,7 @@ class Renderer {
             ctx,
             opt.label,
             px + Math.floor(pillW / 2),
-            py + 5,
+            textY,
             textCol,
             'center',
             isSelected ? '#000000' : null
@@ -3869,27 +4223,71 @@ class Renderer {
     }
 
     // Subtle start prompt below the menu frame
+    const startY = portrait ? boxY + boxH + 24 : 178;
     const blink = Math.floor(this.time * 2.4) % 2 === 0;
-    const startLabel = menuState.loading ? 'LOADING DICT...' : 'PRESS ENTER TO START';
+    const startLabel = menuState.loading ? 'LOADING DICT...' : (this.touch
+      ? 'TAP TO START'
+      : (menuState.cursor === 3 ? `ENTER: ${TUTORIAL.menuLabel}` : 'PRESS ENTER TO START'));
     drawText(
       ctx,
       startLabel,
-      CANVAS_1P_W / 2,
-      178,
+      W / 2,
+      startY,
       menuState.loading ? '#ffe066' : (blink ? '#a8ff78' : '#5f9c60'),
       'center',
       '#000000'
     );
 
+    const footY = H - 34;
+
+    // Touch has no key legend during play, so the gestures are explained here
+    if (this.touch) {
+      const lines = portrait
+        ? ['DRAG SIDEWAYS: MOVE', 'TAP: TURN', 'DRAG DOWN, HOLD: DROP']
+        : ['DRAG:MOVE  TAP:TURN  DOWN:DROP'];
+      const roomy = startY + 58 <= footY - 6;
+      const y0 = startY + (roomy ? 26 : 13);
+      lines.forEach((line, i) => drawText(ctx, line, W / 2, y0 + i * (roomy ? 12 : 10), '#8fa6db', 'center', '#000000'));
+    }
+
     // Bottom centered footer lines
-    drawText(ctx, '© 2026 DREAN64', CANVAS_1P_W / 2, 206, '#6f87c7', 'center', '#000000');
+    drawText(ctx, '© 2026 DREAN64', W / 2, footY, '#6f87c7', 'center', '#000000');
     const urlCol = this.menuUrlHover ? '#5ce1f6' : '#6f87c7';
-    drawText(ctx, 'HTTP://DREAN64.ITCH.IO', CANVAS_1P_W / 2, 218, urlCol, 'center', '#000000');
+    drawText(ctx, 'HTTP://DREAN64.ITCH.IO', W / 2, footY + 12, urlCol, 'center', '#000000');
     if (this.menuUrlHover) {
       ctx.fillStyle = '#5ce1f6';
-      ctx.fillRect(72, 226, 176, 1);
+      ctx.fillRect(W / 2 - 88, footY + 20, 176, 1);
     }
-    this._drawVersionStamp(CANVAS_1P_W, CANVAS_1P_H);
+    this._addHit('url', W / 2 - 90, footY + 9, 180, 13, { url: MENU_URL });
+    this._drawVersionStamp(W, H);
+    if (menuState.ask) this._drawTutorialQuestion(W, H, menuState);
+  }
+
+  // "New here?", asked before the first game
+  _drawTutorialQuestion(w, h, menuState) {
+    const ctx = this.ctx;
+    const text = TUTORIAL;
+    ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
+    ctx.fillRect(0, 0, w, h);
+    this.hitAreas = [];
+    this._addHit('box', 0, 0, w, h); // nothing under the question reacts
+
+    const bw = 204;
+    const bh = 78;
+    const bx = Math.floor((w - bw) / 2);
+    const by = Math.floor((h - bh) / 2);
+    this._drawPanel(bx, by, bw, bh, '#5ce1f6', '#0c1222');
+    drawText(ctx, text.ask, w / 2, by + 12, '#ffe066', 'center', '#000000');
+    const btnW = (bw - 24) / 2;
+    [['tutorial', text.askTutorial, bx + 8], ['play', text.askPlay, bx + bw - 8 - btnW]].forEach(([id, label, x]) => {
+      // With a keyboard one of the two is selected, and Enter picks it
+      const dim = !this.touch && menuState.ask !== id;
+      this._drawButton(`ask-${id}`, label, x, by + 32, btnW, 34, dim ? '#5f7199' : '#a8ff78');
+      if (!this.touch && !dim) {
+        ctx.strokeStyle = '#ffe066';
+        ctx.strokeRect(x + 0.5, by + 32.5, btnW - 1, 33);
+      }
+    });
   }
 
   _drawVersionStamp(w, h) {
@@ -3898,6 +4296,11 @@ class Renderer {
 
   render1P(dt, board, meta) {
     this.time += dt;
+    this.hitAreas = [];
+    if (this.isPortrait()) {
+      this._render1PPortrait(board, meta);
+      return;
+    }
     this.setLogicalSize(CANVAS_1P_W, CANVAS_1P_H);
     const ctx = this.ctx;
     this._drawTiledBackground(CANVAS_1P_W, CANVAS_1P_H);
@@ -3925,12 +4328,16 @@ class Renderer {
     drawText(ctx, `x${Math.max(1, board.maxChain)}`, lx + 82, 75, '#ffe066', 'right', '#000000');
 
 
-    // Compact controls reminder
+    // Compact controls reminder, or buttons when playing by touch
     ctx.fillStyle = '#253154';
     ctx.fillRect(lx + 5, 159, 78, 1);
-    drawText(ctx, 'MOVE:←↑↓→', lx + 6, 171, '#96a8cf');
-    drawText(ctx, 'PAUSE: P', lx + 6, 189, '#6f87c7');
-    drawText(ctx, meta.musicOn ? 'MUSIC: M' : 'MUTED: M', lx + 6, 205, meta.musicOn ? '#6f87c7' : '#4a5575');
+    if (this.touch) {
+      this._drawGameButtons(board.state === 'gameover', meta, [[lx + 5, 164], [lx + 5, 197]], 78, 30);
+    } else {
+      drawText(ctx, 'MOVE:←↑↓→', lx + 6, 171, '#96a8cf');
+      drawText(ctx, meta.tutorial ? `${TUTORIAL.skip}:ESC` : 'PAUSE: P', lx + 6, 189, '#6f87c7');
+      drawText(ctx, meta.musicOn ? 'MUSIC: M' : 'MUTED: M', lx + 6, 205, meta.musicOn ? '#6f87c7' : '#4a5575');
+    }
 
     if (!meta.paused && this.pauseDecoys.size > 0) {
       this.pauseDecoys.clear();
@@ -3972,15 +4379,90 @@ class Renderer {
       this._drawPopups(board, boardX, 10);
     }
 
-    if (meta.confirmQuit) {
-      this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
-    } else if (meta.paused) {
-      this._drawOverlay(CANVAS_1P_W, CANVAS_1P_H, 'PAUSED', 'P/SPACE: RESUME', null);
+    this._drawPauseOverlay(CANVAS_1P_W, CANVAS_1P_H, meta);
+  }
+
+  /**
+   * Upright 1P layout: next pieces and score on top, the playfield below with the
+   * stats and buttons beside it, and the latest words underneath if there's room.
+   */
+  _render1PPortrait(board, meta) {
+    const W = PORTRAIT_W;
+    const H = this._portraitHeight(W, PORTRAIT_MIN_H, PORTRAIT_MAX_H);
+    this.setLogicalSize(W, H);
+    const ctx = this.ctx;
+    this._drawTiledBackground(W, H);
+
+    if (!meta.paused && this.pauseDecoys.size > 0) {
+      this.pauseDecoys.clear();
     }
+
+    // Words log rows that fit under the playfield; leftover height is split above and below
+    const spare = H - PORTRAIT_MIN_H;
+    const logRows = Math.max(0, Math.floor((spare - 11) / 10));
+    const logH = logRows > 0 ? logRows * 10 + 7 : 0;
+    const top = 4 + Math.floor((spare - (logRows > 0 ? logH + 4 : 0)) / 2);
+
+    // Next pieces and score
+    this._drawUpcomingStrip(board, 4, top, 76, null, 'left', { margin: 4, gap: 6, hatchShift: 1, sidePanel: false });
+    this._drawPanel(84, top, 72, 30);
+    drawText(ctx, 'SCORE', 88, top + 5, '#8fa6db');
+    drawText(ctx, String(board.score), 152, top + 17, '#ffe066', 'right', '#000000');
+
+    // Playfield (outer frame x: 4..96)
+    const boardX = 6;
+    const boardY = top + 36;
+    this._drawPlayfield(board, boardX, boardY, meta.paused);
+
+    // Stats column (x: 100..156), as tall as the playfield frame
+    const cx = 100;
+    const cw = 56;
+    const cy = boardY - 2;
+    this._drawPanel(cx, cy, cw, BOARD_H + 4);
+    const stats = [
+      ['LEVEL', String(board.level), '#ffffff'],
+      ['WORDS', String(board.wordsCount), '#a8ff78'],
+      ['CHAIN', `x${Math.max(1, board.maxChain)}`, '#ffe066'],
+      ['BEST', String(Math.max(meta.highScore, board.score)), '#d2dcf5'],
+    ];
+    stats.forEach(([label, value, color], i) => {
+      const y = cy + 7 + i * 34;
+      drawText(ctx, label, cx + 4, y, '#8fa6db');
+      drawText(ctx, value, cx + cw - 4, y + 11, color, 'right', '#000000');
+      ctx.fillStyle = '#253154';
+      ctx.fillRect(cx + 4, y + 25, cw - 8, 1);
+    });
+    this._drawGameButtons(board.state === 'gameover', meta, [[cx + 4, cy + 146], [cx + 4, cy + 184]], cw - 8, 34);
+
+    if (logRows > 0) {
+      const ly = boardY + BOARD_H + 6;
+      this._drawPanel(4, ly, W - 8, logH);
+      board.recentWords.slice(0, logRows).forEach((rw, i) => {
+        drawText(ctx, rw.word.slice(0, 9), 9, ly + 4 + i * 10, i === 0 ? '#a8ff78' : '#d2dcf5');
+        drawText(ctx, `+${rw.score}`, W - 9, ly + 4 + i * 10, '#ffe066', 'right');
+      });
+    }
+
+    // Floating popups drawn last so nothing ever occludes them
+    if (!meta.paused) {
+      this._drawPopups(board, boardX, boardY);
+    }
+    this._drawPauseOverlay(W, H, meta);
+  }
+
+  // Pause (menu once the round is over) and music buttons, at the two given corners
+  _drawGameButtons(roundEnded, meta, [first, second], w, h) {
+    if (meta.tutorial) {
+      const { skip } = TUTORIAL;
+      this._drawButton('skip', this.touch ? skip : 'ESC', first[0], first[1], w, h, '#5ce1f6');
+    } else if (roundEnded) this._drawButton('menu', 'MENU', first[0], first[1], w, h, '#5ce1f6');
+    else this._drawButton('pause', 'PAUSE', first[0], first[1], w, h);
+    this._drawButton('music', meta.musicOn ? 'MUSIC' : 'MUTED', second[0], second[1], w, h, meta.musicOn ? '#d2dcf5' : '#5f7199');
   }
 
   render2P(dt, boards, versus, meta) {
     this.time += dt;
+    this.hitAreas = [];
     this.setLogicalSize(CANVAS_2P_W, CANVAS_2P_H);
     const ctx = this.ctx;
     this._drawTiledBackground(CANVAS_2P_W, CANVAS_2P_H);
@@ -4075,7 +4557,9 @@ class Renderer {
     // Controls legend footer (swaps to rematch/menu prompts when round ends)
     ctx.fillStyle = '#253154';
     ctx.fillRect(hudX + 5, 194, hudW - 10, 1);
-    if (versus.winner !== null) {
+    if (this.touch) {
+      this._drawGameButtons(versus.winner !== null, meta, [[hudX + 5, 199], [hudX + hudW / 2 + 2, 199]], hudW / 2 - 7, 28);
+    } else if (versus.winner !== null) {
       drawText(ctx, 'ENTER: REMATCH', hudCX, 200, '#a8ff78', 'center');
       drawText(ctx, 'ESC: MAIN MENU', hudCX, 214, '#5ce1f6', 'center');
     } else {
@@ -4090,26 +4574,41 @@ class Renderer {
       this._drawPopups(boards[1], p2X, 10);
     }
 
-    if (meta.confirmQuit) {
-      this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'QUIT GAME?', 'PRESS ENTER TO QUIT', null);
-    } else if (meta.paused) {
-      this._drawOverlay(CANVAS_2P_W, CANVAS_2P_H, 'PAUSED', 'P/SPACE: RESUME', null);
+    this._drawPauseOverlay(CANVAS_2P_W, CANVAS_2P_H, meta);
+  }
+
+  _drawPauseOverlay(w, h, meta) {
+    if (!meta.confirmQuit && !meta.paused) return;
+    this.hitAreas = []; // nothing under the overlay reacts
+    const title = meta.confirmQuit ? 'QUIT GAME?' : 'PAUSED';
+    if (this.touch) {
+      this._drawOverlay(w, h, title, '', null, true);
+    } else if (meta.confirmQuit) {
+      this._drawOverlay(w, h, title, w < 200 ? 'ENTER: QUIT' : 'PRESS ENTER TO QUIT', null);
+    } else {
+      this._drawOverlay(w, h, title, 'P/SPACE: RESUME', null);
     }
   }
 
-  _drawOverlay(w, h, title, line1, line2) {
+  _drawOverlay(w, h, title, line1, line2, buttons = false) {
     const ctx = this.ctx;
     ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
     ctx.fillRect(0, 0, w, h);
 
     const maxChars = Math.max(title.length, line1.length, line2 ? line2.length : 0);
     const bw = Math.min(w - 16, Math.max(192, maxChars * 8 + 20));
-    const bh = line2 ? 68 : 52;
+    const bh = buttons ? 74 : (line2 ? 68 : 52);
     const bx = Math.floor((w - bw) / 2);
     const by = Math.floor((h - bh) / 2);
 
     this._drawPanel(bx, by, bw, bh, '#5ce1f6', '#0c1222');
     drawText(ctx, title, w / 2, by + 12, '#ffe066', 'center', '#000000');
+    if (buttons) {
+      const btnW = Math.floor((bw - 24) / 2);
+      this._drawButton('resume', 'RESUME', bx + 8, by + 30, btnW, 34, '#a8ff78');
+      this._drawButton('quit', 'QUIT', bx + bw - 8 - btnW, by + 30, btnW, 34, '#ff5c6c');
+      return;
+    }
     drawText(ctx, line1, w / 2, by + 30, '#ffffff', 'center', '#000000');
     if (line2) {
       drawText(ctx, line2, w / 2, by + 46, '#a8ff78', 'center', '#000000');
@@ -5495,12 +5994,17 @@ class Display {
     }
   }
 
+  /** Part of the page the frame may use, in CSS px. */
+  area() {
+    // In narrow windows the frame keeps at least half the width, even if it goes under the panel
+    const x = Math.min(this.reserveSides, this.cssW / 4);
+    return { x, w: Math.max(1, this.cssW - x * 2), h: this.cssH };
+  }
+
   present() {
     const fw = this.frame.width;
     const fh = this.frame.height;
-    // In narrow windows the frame keeps at least half the width, even if it goes under the panel
-    const areaX = Math.min(this.reserveSides, this.cssW / 4);
-    const areaW = Math.max(1, this.cssW - areaX * 2);
+    const { x: areaX, w: areaW } = this.area();
     const scale = Math.min(areaW / fw, this.cssH / fh);
     const vw = fw * scale;
     const vh = fh * scale;
@@ -5555,15 +6059,168 @@ class Display {
 __exp.Display = Display;
 
 };
+__mods["input/touch.js"] = function (__exp, __req) {
+/**
+ * Touch controls: swipes and taps, plus the on-screen buttons the renderer draws
+ * (Renderer.hitAreas).
+ *
+ * Playing:
+ *   - drag left/right: move the piece one column per column-width of finger travel
+ *   - drag down and hold: soft drop until the finger lifts or the piece lands
+ *   - tap: rotate
+ *   In 2P, touches that start on the left half drive 1UP, the right half 2UP.
+ * Menu: tap an option to pick it, tap outside the box to start.
+ * Tutorial: once a lesson is done, a tap goes on to the next one.
+ * Round over: tap to play again, swipe up for the main menu.
+ */
+
+const { TILE } = __req("config.js");
+const TAP_MAX_MS = 250;
+const MIN_STEP_PX = 16; // finger travel per column, at least
+
+class TouchControls {
+  /**
+   * @param {HTMLCanvasElement} canvas
+   * @param {object} game the TextrixApp instance (screen, menuState, boards, inputs, ...)
+   */
+  constructor(canvas, game) {
+    this.game = game;
+    this.touches = new Map(); // identifier -> gesture state
+
+    const opts = { passive: false };
+    canvas.addEventListener('touchstart', (e) => this._onStart(e), opts);
+    canvas.addEventListener('touchmove', (e) => this._onMove(e), opts);
+    canvas.addEventListener('touchend', (e) => this._onEnd(e), opts);
+    canvas.addEventListener('touchcancel', (e) => this._onEnd(e, true), opts);
+  }
+
+  /** Called every frame: a held soft drop ends with the piece it was started on. */
+  update() {
+    for (const s of this.touches.values()) {
+      if (s.mode !== 'down') continue;
+      const board = this.game.boards[s.player];
+      if (!board || board.activePiece !== s.piece) this._stopDrop(s);
+    }
+  }
+
+  _stopDrop(s) {
+    s.mode = 'done';
+    this.game.inputs[s.player].downHeld = false;
+  }
+
+  _cellPx() {
+    return Math.max(MIN_STEP_PX, TILE * this.game.display.pixelScale);
+  }
+
+  _playable() {
+    const g = this.game;
+    return g.screen === 'playing' && !g.paused && !g.autoPaused && !g.confirmQuit && !g._isRoundEnded();
+  }
+
+  _onStart(e) {
+    e.preventDefault();
+    const g = this.game;
+    g.setTouchMode(true);
+    g.audio.unlock();
+    // preventDefault keeps a blurred page (e.g. inside an iframe) from regaining focus, so resume here
+    const resumed = g.autoPaused;
+    if (resumed) {
+      window.focus();
+      g._setAutoPaused(false);
+    }
+    for (const t of e.changedTouches) {
+      const pos = g.display.toFrame(t.clientX, t.clientY);
+      this.touches.set(t.identifier, {
+        x0: t.clientX,
+        y0: t.clientY,
+        stepX: t.clientX,
+        t0: performance.now(),
+        mode: resumed ? 'done' : null, // null | 'h' | 'down' | 'done'
+        player: g.screen === 'playing' && g.boards.length === 2 && pos.x >= g.frame.width / 2 ? 1 : 0,
+        piece: null,
+        area: g.renderer.hitAt(pos.x, pos.y),
+        screen: g.screen,
+        canEnd: g.canLeaveRound(),
+      });
+    }
+  }
+
+  _onMove(e) {
+    e.preventDefault();
+    if (!this._playable()) return;
+    const step = this._cellPx();
+    for (const t of e.changedTouches) {
+      const s = this.touches.get(t.identifier);
+      if (!s || s.screen !== 'playing' || s.mode === 'down' || s.mode === 'done') continue;
+      const board = this.game.boards[s.player];
+      if (!board) continue;
+
+      let dx = t.clientX - s.stepX;
+      while (Math.abs(dx) >= step) {
+        const dir = Math.sign(dx);
+        board.moveHorizontal(dir);
+        s.stepX += dir * step;
+        dx = t.clientX - s.stepX;
+        s.mode = 'h';
+      }
+
+      const dxTotal = t.clientX - s.x0;
+      const dyTotal = t.clientY - s.y0;
+      if (s.mode === null && board.activePiece && dyTotal > step && dyTotal > Math.abs(dxTotal) * 1.5) {
+        s.mode = 'down';
+        s.piece = board.activePiece;
+        this.game.inputs[s.player].downHeld = true;
+      }
+    }
+  }
+
+  _onEnd(e, cancelled = false) {
+    e.preventDefault();
+    const g = this.game;
+    g.audio.unlock(); // iOS only allows sound to start when the finger lifts
+    for (const t of e.changedTouches) {
+      const s = this.touches.get(t.identifier);
+      this.touches.delete(t.identifier);
+      if (!s) continue;
+      if (s.mode === 'down') this._stopDrop(s);
+      if (cancelled || s.mode === 'done' || s.screen !== g.screen) continue;
+
+      const dx = t.clientX - s.x0;
+      const dy = t.clientY - s.y0;
+      const step = this._cellPx();
+      const still = s.mode === null && Math.hypot(dx, dy) < step * 0.75;
+      const isTap = still && performance.now() - s.t0 < TAP_MAX_MS;
+
+      if (s.area) {
+        if (still) g.activateArea(s.area);
+      } else if (g.screen === 'menu') {
+        if (isTap) g.startFromMenu();
+      } else if (g._isRoundEnded()) {
+        if (!s.canEnd) continue; // finger was still playing when the round ended
+        if (-dy > step * 2 && -dy > Math.abs(dx) * 1.5) g._returnToMenu();
+        else if (isTap) g.playAgain();
+      } else if (isTap && this._playable()) {
+        if (!g.continueTutorial()) g.boards[s.player]?.flipActivePiece();
+      }
+    }
+  }
+}
+
+__exp.TouchControls = TouchControls;
+
+};
 __mods["main.js"] = function (__exp, __req) {
-const { CANVAS_1P_W, CANVAS_1P_H, CANVAS_2P_W, CANVAS_2P_H, DAS_DELAY, ARR_INTERVAL, STORAGE_KEY } = __req("config.js");
+const { CANVAS_2P_W, CANVAS_2P_H, MIN_2P_SCALE, DAS_DELAY, ARR_INTERVAL, STORAGE_KEY, TUTORIAL_KEY } = __req("config.js");
 const { LANGUAGES, ENABLED_LANGUAGES } = __req("data/languages.js");
+const { TUTORIAL } = __req("data/lessons.js");
 const { loadDictionary } = __req("engine/dictionary.js");
 const { Board } = __req("engine/board.js");
+const { TutorialBoard } = __req("engine/tutorial.js");
 const { VersusManager } = __req("engine/versus.js");
 const { Renderer } = __req("render/renderer.js");
 const { RetroAudio } = __req("audio/synth.js");
 const { Display } = __req("render/display.js");
+const { TouchControls } = __req("input/touch.js");
 function loadHighScore(lang) {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -5582,6 +6239,27 @@ function saveHighScore(lang, score) {
       data[lang] = score;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
+  } catch {
+    // Ignore storage errors in private browsing
+  }
+}
+
+let tutorialOffered = false; // for browsers that don't let the game store anything
+
+// The tutorial is offered once, to players who haven't got a score yet
+function shouldOfferTutorial() {
+  if (tutorialOffered) return false;
+  try {
+    return !localStorage.getItem(TUTORIAL_KEY) && !localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return true;
+  }
+}
+
+function rememberTutorialOffered() {
+  tutorialOffered = true;
+  try {
+    localStorage.setItem(TUTORIAL_KEY, '1');
   } catch {
     // Ignore storage errors in private browsing
   }
@@ -5670,15 +6348,19 @@ class TextrixApp {
     this.renderSkipped = false;
 
     this.menuState = {
-      cursor: 0, // 0=mode, 1=lang, 2=music
+      cursor: 0, // 0=mode, 1=lang, 2=music, 3=tutorial
+      ask: null, // "New here?" is open: 'tutorial' or 'play', whichever is selected
       mode: 1,   // 1 or 2
       lang: 'en',
       music: true,
+      offer2P: true, // false where two boards would be too small (upright phones)
       loading: false,
       highScore: loadHighScore('en'),
     };
 
     this.boards = [];
+    this.tutorial = null; // the TutorialBoard while it's being played, also in boards[0]
+    this.afterTutorial = null; // { mode, play }: the menu's players, and whether skipping it starts a game
     this.inputs = [new PlayerInputState(), new PlayerInputState()];
     this.prevPadButtons = [[], []];
 
@@ -5686,6 +6368,9 @@ class TextrixApp {
     this.rafId = null;
 
     this._bindEvents();
+    this.touch = new TouchControls(this.canvas, this);
+    // First guess: is the main pointer a finger? The first touch or key press corrects it
+    this.setTouchMode(window.matchMedia('(pointer: coarse)').matches);
     this._resizeCanvas();
 
     // Warm up default English dictionary quietly in background
@@ -5702,8 +6387,137 @@ class TextrixApp {
 
   _resizeCanvas() {
     this.display.resize();
+
+    // The renderer picks the upright or wide layout from the shape of this area
+    const { w, h } = this.display.area();
+    this.renderer.viewport = { w, h };
+    const m = this.menuState;
+    m.offer2P = !this.renderer.isPortrait() || Math.min(w / CANVAS_2P_W, h / CANVAS_2P_H) >= MIN_2P_SCALE;
+    if (!m.offer2P) {
+      if (m.cursor === 0) m.cursor = 1;
+      if (this.screen === 'menu' && !m.loading) m.mode = 1;
+    }
   }
 
+  // Touch or keyboard: decides the on-screen prompts and buttons. Both always work.
+  setTouchMode(on) {
+    if (this.renderer.touch !== on) this._setHover(null);
+    this.renderer.touch = on;
+  }
+
+  // A tap or click on something the renderer drew (Renderer.hitAreas)
+  activateArea(area) {
+    if (area.id === 'option' && area.row === 3) {
+      this._startTutorial(false);
+    } else if (area.id === 'option') {
+      this._ensureMenuMusic();
+      this.menuState.cursor = area.row;
+      this._selectMenuValue(area.row, area.value);
+    } else if (area.id === 'url') {
+      window.open(area.url, '_blank', 'noopener,noreferrer');
+    } else if (area.id === 'ask-tutorial' || area.id === 'ask-play') {
+      this._answerTutorialQuestion(area.id === 'ask-tutorial');
+    } else if (area.id === 'skip') {
+      this._leaveTutorial(false);
+    } else if (area.id === 'pause') {
+      this._togglePause();
+    } else if (area.id === 'resume') {
+      this._resume();
+    } else if (area.id === 'music') {
+      this._toggleMusic();
+    } else if (area.id === 'quit' || area.id === 'menu') {
+      this.audio.playSfx('menuSelect');
+      this._returnToMenu();
+    }
+  }
+
+  _ensureMenuMusic() {
+    if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
+      this.audio.playMenuMusic();
+    }
+  }
+
+  startFromMenu() {
+    if (this.menuState.loading) return;
+    this.audio.playSfx('menuSelect');
+    if (shouldOfferTutorial()) {
+      this.menuState.ask = 'tutorial';
+      const { ask, askTutorial, askPlay } = TUTORIAL;
+      this._announce(`${ask} ${askTutorial} / ${askPlay}`);
+      return;
+    }
+    this._startGame(true);
+  }
+
+  _answerTutorialQuestion(yes) {
+    this.menuState.ask = null;
+    rememberTutorialOffered();
+    if (yes) {
+      this._startTutorial(true);
+    } else {
+      this.audio.playSfx('menuSelect');
+      this._startGame(true);
+    }
+  }
+
+  // playAfter: skipping the tutorial starts the game the player was about to play
+  async _startTutorial(playAfter) {
+    const m = this.menuState;
+    if (m.loading) return;
+    this.audio.unlock();
+    this.audio.playSfx('menuSelect');
+    m.loading = true;
+    try {
+      const langPack = LANGUAGES[TUTORIAL.lang];
+      const dictEntry = await loadDictionary(TUTORIAL.lang);
+      rememberTutorialOffered();
+      this.afterTutorial = { mode: m.mode, play: playAfter };
+      m.mode = 1;
+      m.cursor = m.offer2P ? 0 : 1; // so that Enter starts a game when back in the menu
+      this.tutorial = new TutorialBoard(langPack, dictEntry.words, {
+        onSfx: (name, extra) => this.audio.playSfx(name, extra),
+        onPhase: (board) => {
+          // Keys still held from the last piece must not throw the next one down
+          this.inputs[0].reset();
+          this._announce(board.message(this.renderer.touch).lines.map((l) => l.text).join(' '));
+        },
+      });
+      this.boards = [this.tutorial];
+      this._enterPlaying();
+    } catch (err) {
+      m.loading = false;
+      console.error('Failed to start the tutorial:', err);
+      this._announce('Failed to load dictionary.');
+    }
+  }
+
+  // Enter, a tap or the turn button: true if the tutorial took it, false if it's a normal move
+  continueTutorial() {
+    if (!this.tutorial) return false;
+    const result = this.tutorial.advance();
+    if (result === 'finished') this._leaveTutorial(true);
+    return Boolean(result);
+  }
+
+  _leaveTutorial(finished) {
+    const play = finished || this.afterTutorial.play;
+    if (!play) this.audio.playSfx('menuSelect');
+    this._returnToMenu(!play);
+    if (play) {
+      this.audio.playSfx('menuSelect');
+      this._startGame(true);
+    }
+  }
+
+  playAgain() {
+    this.audio.playSfx('menuSelect');
+    this._startGame(false);
+  }
+
+  // Taps right after a round ends are leftovers from playing, so they are ignored for a moment
+  canLeaveRound() {
+    return this.screen === 'playing' && this._isRoundEnded() && this.gameOverTimer >= 1;
+  }
 
   async _startGame(resetSeries = false) {
     if (this.menuState.loading) return;
@@ -5718,9 +6532,6 @@ class TextrixApp {
 
       if (resetSeries) this.versus.resetSeries();
       else this.versus.resetMatch();
-
-      this.inputs[0].reset();
-      this.inputs[1].reset();
 
       const count = this.menuState.mode;
       this.boards = [];
@@ -5758,23 +6569,7 @@ class TextrixApp {
         this.boards.push(board);
       }
 
-      this.screen = 'playing';
-      this.renderer.menuUrlHover = false;
-      this.canvas.style.cursor = '';
-      this.paused = false;
-      this.autoPaused = false;
-      this.musicInterruptedByBlur = false;
-      this.confirmQuit = false;
-      this.gameOverTimer = 0;
-      this.menuState.loading = false;
-      this.audio.setTempo(132);
-      this._resizeCanvas();
-
-      if (this.menuState.music && this.audio.musicEnabled) {
-        this.audio.playGameMusic();
-      } else {
-        this.audio.stopMusic();
-      }
+      this._enterPlaying();
       this._announce(`Started ${count === 1 ? '1 Player' : '2 Player Versus'} game in ${langPack.name}.`);
     } catch (err) {
       this.menuState.loading = false;
@@ -5783,14 +6578,42 @@ class TextrixApp {
     }
   }
 
-  _returnToMenu() {
-    this.screen = 'menu';
+  // Shows this.boards and lets them run
+  _enterPlaying() {
+    this.screen = 'playing';
+    this._setHover(null);
+    this.inputs[0].reset();
+    this.inputs[1].reset();
     this.paused = false;
     this.autoPaused = false;
     this.musicInterruptedByBlur = false;
     this.confirmQuit = false;
     this.gameOverTimer = 0;
+    this.menuState.loading = false;
+    this.audio.setTempo(132);
+    this._resizeCanvas();
+
     if (this.menuState.music && this.audio.musicEnabled) {
+      this.audio.playGameMusic();
+    } else {
+      this.audio.stopMusic();
+    }
+  }
+
+  _returnToMenu(playMusic = true) {
+    this.screen = 'menu';
+    if (this.tutorial) {
+      this.tutorial = null;
+      this.menuState.mode = this.menuState.offer2P ? this.afterTutorial.mode : 1;
+    }
+    this.paused = false;
+    this.autoPaused = false;
+    this.musicInterruptedByBlur = false;
+    this.confirmQuit = false;
+    this.gameOverTimer = 0;
+    if (!playMusic) {
+      // a game starts right away, with its own music
+    } else if (this.menuState.music && this.audio.musicEnabled) {
       this.audio.playMenuMusic({ pickRandom: true });
     } else {
       this.audio.stopMusic();
@@ -5821,6 +6644,19 @@ class TextrixApp {
         this.audio.stopMusic();
       }
     }
+  }
+
+  _resume() {
+    this.confirmQuit = false;
+    this.paused = false;
+    this.autoPaused = false;
+    this.lastTimestamp = performance.now();
+    if (this.menuState.music && this.audio.musicEnabled) {
+      this.audio.startMusic();
+    } else {
+      this.audio.stopMusic();
+    }
+    this.audio.playSfx('unpause');
   }
 
   _setAutoPaused(shouldPause) {
@@ -5927,12 +6763,11 @@ class TextrixApp {
       const cur = values.indexOf(m.music);
       const next = wrap ? (cur + dir + values.length) % values.length : Math.max(0, Math.min(values.length - 1, cur + dir));
       this._selectMenuValue(2, values[next]);
-    } else if (index === 3) {
-      this._selectMenuValue(3, 'start');
     }
   }
 
   _handleKeyDown(e) {
+    this.setTouchMode(false);
     if (e.repeat) {
       // Prevent browser OS key-repeat from fighting our DAS/ARR
       if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
@@ -5954,22 +6789,34 @@ class TextrixApp {
     }
 
     if (this.screen === 'menu') {
-      if (this.menuState.music && this.audio.musicEnabled && !this.audio.musicPlaying) {
-        this.audio.playMenuMusic();
+      this._ensureMenuMusic();
+      if (this.menuState.ask) {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(code)) {
+          this.menuState.ask = this.menuState.ask === 'tutorial' ? 'play' : 'tutorial';
+          this.audio.playSfx('menuMove');
+        } else if (code === 'Enter') {
+          this._answerTutorialQuestion(this.menuState.ask === 'tutorial');
+        } else if (code === 'Escape') {
+          this.menuState.ask = null;
+          this.audio.playSfx('menuMove');
+        }
+        return;
       }
+      const rows = this.menuState.offer2P ? [0, 1, 2, 3] : [1, 2, 3];
+      const row = Math.max(0, rows.indexOf(this.menuState.cursor));
       if (code === 'ArrowUp') {
-        this.menuState.cursor = (this.menuState.cursor + 2) % 3;
+        this.menuState.cursor = rows[(row + rows.length - 1) % rows.length];
         this.audio.playSfx('menuMove');
       } else if (code === 'ArrowDown') {
-        this.menuState.cursor = (this.menuState.cursor + 1) % 3;
+        this.menuState.cursor = rows[(row + 1) % rows.length];
         this.audio.playSfx('menuMove');
       } else if (code === 'ArrowLeft') {
         this._adjustMenuOption(this.menuState.cursor, -1, false);
       } else if (code === 'ArrowRight') {
         this._adjustMenuOption(this.menuState.cursor, 1, false);
       } else if (code === 'Enter') {
-        this.audio.playSfx('menuSelect');
-        this._startGame(true);
+        if (this.menuState.cursor === 3) this._startTutorial(false);
+        else this.startFromMenu();
       }
       return;
     }
@@ -5981,16 +6828,7 @@ class TextrixApp {
         this._returnToMenu();
       } else if (code === 'Escape' || code === 'Backspace') {
         e.preventDefault();
-        this.confirmQuit = false;
-        this.paused = false;
-        this.autoPaused = false;
-        this.lastTimestamp = performance.now();
-        if (this.menuState.music && this.audio.musicEnabled) {
-          this.audio.startMusic();
-        } else {
-          this.audio.stopMusic();
-        }
-        this.audio.playSfx('unpause');
+        this._resume();
       }
       return;
     }
@@ -6001,7 +6839,9 @@ class TextrixApp {
       return;
     }
     if (code === 'Escape') {
-      if (this._isRoundEnded()) {
+      if (this.tutorial) {
+        this._leaveTutorial(false);
+      } else if (this._isRoundEnded()) {
         this._returnToMenu();
       } else {
         if (!this.paused) {
@@ -6020,14 +6860,12 @@ class TextrixApp {
     }
 
     if (this._isRoundEnded()) {
-      if (code === 'Enter') {
-        this.audio.playSfx('menuSelect');
-        this._startGame(false);
-      }
+      if (code === 'Enter') this.playAgain();
       return;
     }
 
     if (this.paused || this.autoPaused) return;
+    if (code === 'Enter' && this.continueTutorial()) return;
 
     if (this.menuState.mode === 1) {
       const b = this.boards[0];
@@ -6102,36 +6940,36 @@ class TextrixApp {
 
       inp.downHeld = Boolean(down);
 
-      if (flipBtn && !prev[2]) b.flipActivePiece();
+      if (flipBtn && !prev[2] && !this.continueTutorial()) b.flipActivePiece();
 
       this.prevPadButtons[p] = [left, right, flipBtn];
     }
   }
 
-  _isOverMenuUrl(e) {
-    if (this.screen !== 'menu') return false;
-    const { x: lx, y: ly } = this.display.toFrame(e.clientX, e.clientY);
-    const u = this.renderer.menuUrlRect;
-    return lx >= u.x && lx <= u.x + u.w && ly >= u.y && ly <= u.y + u.h;
+  _areaUnderMouse(e) {
+    const { x, y } = this.display.toFrame(e.clientX, e.clientY);
+    const area = this.renderer.hitAt(x, y);
+    // With keyboard prompts on screen the mouse only opens the link
+    if (!this.renderer.touch) return area?.id === 'url' ? area : null;
+    return area && area.id !== 'box' ? area : null;
+  }
+
+  _setHover(area) {
+    this.renderer.menuUrlHover = area?.id === 'url';
+    this.canvas.style.cursor = area ? 'pointer' : '';
   }
 
   _bindEvents() {
     window.addEventListener('keydown', (e) => this._handleKeyDown(e));
     window.addEventListener('keyup', (e) => this._handleKeyUp(e));
     window.addEventListener('resize', () => this._resizeCanvas());
-    this.canvas.addEventListener('mousemove', (e) => {
-      const over = this._isOverMenuUrl(e);
-      this.renderer.menuUrlHover = over;
-      this.canvas.style.cursor = over ? 'pointer' : '';
-    });
-    this.canvas.addEventListener('mouseleave', () => {
-      this.renderer.menuUrlHover = false;
-      this.canvas.style.cursor = '';
-    });
+    this.canvas.addEventListener('mousemove', (e) => this._setHover(this._areaUnderMouse(e)));
+    this.canvas.addEventListener('mouseleave', () => this._setHover(null));
     this.canvas.addEventListener('click', (e) => {
-      if (this._isOverMenuUrl(e)) {
-        window.open(this.renderer.menuUrlRect.url, '_blank', 'noopener,noreferrer');
-      }
+      const area = this._areaUnderMouse(e);
+      if (!area) return;
+      this.activateArea(area);
+      this._setHover(null);
     });
 
     // Silently pause when tab/window loses focus and immediately resume when focus returns
@@ -6179,6 +7017,7 @@ class TextrixApp {
   }
 
   _update(dt) {
+    this.touch.update();
     if (this.screen !== 'playing' || this.paused || this.autoPaused) return;
     if (this._isRoundEnded()) {
       this.gameOverTimer += dt;
@@ -6211,7 +7050,7 @@ class TextrixApp {
     }
     this.audio.setTempo(132 + Math.round((maxSpeed - 15) * 0.3));
 
-    if (this.menuState.mode === 1 && this.boards[0]) {
+    if (this.menuState.mode === 1 && this.boards[0] && !this.tutorial) {
       if (this.boards[0].score > this.menuState.highScore) {
         this.menuState.highScore = this.boards[0].score;
       }
@@ -6220,11 +7059,12 @@ class TextrixApp {
 
   _render(dt) {
     const meta = {
-      lang: this.menuState.lang,
+      lang: this.tutorial ? TUTORIAL.lang : this.menuState.lang,
       highScore: this.menuState.highScore,
       paused: this.paused || this.autoPaused,
       confirmQuit: this.confirmQuit,
       musicOn: this.audio.musicEnabled,
+      tutorial: Boolean(this.tutorial),
     };
 
     if (this.screen === 'menu') {
